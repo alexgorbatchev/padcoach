@@ -4,7 +4,8 @@
 #   scripts/notarize.sh <path/to/PadCoach.app>
 #
 # Environment:
-#   PADCOACH_NOTARY_PROFILE  notarytool Keychain profile (default: AppleNotarization)
+#   PADCOACH_NOTARY_PROFILE        notarytool Keychain profile (default: AppleNotarization)
+#   PADCOACH_NOTARY_RETRY_SECONDS  pause after a failed status check (default: 15)
 set -euo pipefail
 
 app="${1:?usage: scripts/notarize.sh <path/to/PadCoach.app>}"
@@ -34,12 +35,24 @@ id="$(plutil -extract id raw "$work/submit.json")"
 echo "$id" > "$work/submission-id"
 echo "Submitted $id; waiting for Apple"
 
+# A wait that times out is normal. Failing to read the status is not (network, credentials), so
+# those errors are shown and give up after several in a row.
+failures=0
 until xcrun notarytool wait "$id" --keychain-profile "$profile" --timeout 60s --output-format json > "$work/wait.json" 2>/dev/null; do
-  status="$(plutil -extract status raw "$work/wait.json" 2>/dev/null || echo unknown)"
-  case "$status" in
-    Invalid|Rejected) break ;;
-  esac
-  echo "still waiting ($status)"
+  if xcrun notarytool info "$id" --keychain-profile "$profile" --output-format json > "$work/info.json" 2> "$work/info-error.txt"; then
+    failures=0
+    status="$(plutil -extract status raw "$work/info.json" 2>/dev/null || echo unknown)"
+    [ "$status" = "In Progress" ] || break
+    echo "still waiting ($status)"
+  else
+    failures=$((failures + 1))
+    cat "$work/info-error.txt" >&2
+    if [ "$failures" -ge 5 ]; then
+      echo "error: cannot read the status of notarization $id" >&2
+      exit 1
+    fi
+    sleep "${PADCOACH_NOTARY_RETRY_SECONDS:-15}"
+  fi
 done
 
 xcrun notarytool info "$id" --keychain-profile "$profile" --output-format json > "$work/info.json"

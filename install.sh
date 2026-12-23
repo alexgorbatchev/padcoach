@@ -27,7 +27,20 @@ else
 fi
 
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT INT TERM
+staged=""
+# However the script ends, an app that was moved aside but not replaced goes back.
+cleanup() {
+  if [ -n "$staged" ] && [ -e "$staged/previous.app" ] && [ ! -e "$app" ]; then
+    mv "$staged/previous.app" "$app" || {
+      echo "error: the previous app is kept at $staged/previous.app" >&2
+      staged=""
+    }
+  fi
+  rm -rf "$tmp"
+  if [ -n "$staged" ]; then rm -rf "$staged"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
 
 echo "Downloading $asset ($version)"
 curl -fsSL -o "$tmp/$asset" "$base/$asset"
@@ -39,11 +52,29 @@ curl -fsSL -o "$tmp/checksums.txt" "$base/checksums.txt"
 tar -xzf "$tmp/$asset" -C "$tmp"
 
 mkdir -p "$app_dir" "$bin_dir"
-rm -rf "$app_dir/PadCoach.app"
-mv "$tmp/PadCoach.app" "$app_dir/PadCoach.app"
-ln -sf "$app_dir/PadCoach.app/Contents/MacOS/padcoach" "$bin_dir/padcoach"
+# Absolute paths keep the command link working from any folder.
+app_dir="$(cd "$app_dir" && pwd)"
+bin_dir="$(cd "$bin_dir" && pwd)"
+app="$app_dir/PadCoach.app"
 
-echo "Installed $("$bin_dir/padcoach" --version) to $app_dir/PadCoach.app"
+# Copy next to the target and check it runs, so the installed app is replaced only by a working one.
+staged="$app_dir/.PadCoach.install.$$"
+mkdir "$staged"
+mv "$tmp/PadCoach.app" "$staged/PadCoach.app"
+installed="$("$staged/PadCoach.app/Contents/MacOS/padcoach" --version)" || {
+  echo "error: the downloaded PadCoach does not run on this Mac" >&2
+  exit 1
+}
+if [ -e "$app" ]; then
+  mv "$app" "$staged/previous.app"
+fi
+mv "$staged/PadCoach.app" "$app" || {
+  echo "error: cannot install to $app" >&2
+  exit 1
+}
+ln -sf "$app/Contents/MacOS/padcoach" "$bin_dir/padcoach"
+
+echo "Installed $installed to $app"
 echo "Command: $bin_dir/padcoach (restart a running PadCoach to use the new version)"
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
