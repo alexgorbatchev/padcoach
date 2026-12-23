@@ -46,6 +46,7 @@ final class LaunchpadDriver: ObservableObject {
     weak var session: ControllerSessionHooks?
     var transport: MIDITransport?
     private var midi: MIDIObserver?
+    private var switchRepaint: Task<Void, Never>?
 
     var isConnected: Bool { !inputPorts.isEmpty || !outputPorts.isEmpty }
     var isProgrammer: Bool { layout == .programmer }
@@ -96,6 +97,7 @@ final class LaunchpadDriver: ObservableObject {
         sendSetup(LaunchpadProtocol.dawMode(true))
         ownership = .daw
         record(kind: "ownership", message: "Entered DAW mode")
+        repaintLightsAfterSwitch()
         return true
     }
 
@@ -108,8 +110,14 @@ final class LaunchpadDriver: ObservableObject {
         }
         sendSetup(LaunchpadProtocol.dawMode(false))
         ownership = isConnected ? .passive : .offline
-        lights.removeAll()
-        heldControls.removeAll()
+        // Programmer and Session layouts end with the modes; ask which one the device is in now.
+        if layout == .programmer || layout == .session {
+            forgetDeviceState()
+        } else {
+            lights.removeAll()
+            heldControls.removeAll()
+        }
+        if isConnected { sendSetup(LaunchpadProtocol.layoutRequest) }
         record(kind: "ownership", message: "Left DAW mode")
         return true
     }
@@ -283,6 +291,18 @@ final class LaunchpadDriver: ObservableObject {
         heldControls.removeAll()
         record(kind: "mode", controlId: target.modeButton, value: Int(target.rawValue), mode: target.cliName, message: "LAYOUT → \(target.cliName.uppercased())")
         repaintLights()
+        repaintLightsAfterSwitch()
+    }
+
+    /// Lights sent right behind a mode request can reach the device before it has switched, so
+    /// they are sent once more afterwards.
+    private func repaintLightsAfterSwitch() {
+        switchRepaint?.cancel()
+        switchRepaint = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            self?.repaintLights()
+        }
     }
 
     /// Programmer-mode lighting goes to the MIDI port; Session lighting to the DAW port.

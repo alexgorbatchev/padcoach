@@ -35,24 +35,23 @@ public enum ControlID {
         normalizePad(id) != nil
     }
 
-    public static func numbered(_ id: String, prefix: String, range: ClosedRange<Int>) -> Bool {
-        guard id.hasPrefix(prefix), let value = Int(id.dropFirst(prefix.count)) else { return false }
-        return range.contains(value)
+    private static let numberedPrefixes: [(String, ClosedRange<Int>)] = [
+        ("track:", 1...8), ("track-control:", 1...8), ("scene:", 1...8), ("strip:left:", 1...4), ("strip:right:", 1...4),
+    ]
+
+    private static func number(in id: String, prefix: String, range: ClosedRange<Int>) -> Int? {
+        guard id.hasPrefix(prefix), let value = Int(id.dropFirst(prefix.count)), range.contains(value) else { return nil }
+        return value
     }
 
     public static func normalize(_ id: String) -> String? {
         if let normalizedPad = normalizePad(id) {
             return normalizedPad
         }
-        let isValid = id == "none"
-            || modes.contains(id)
-            || transports.contains(id)
-            || tracks.contains(id)
-            || numbered(id, prefix: "track-control:", range: 1...8)
-            || outer.contains(id)
-            || numbered(id, prefix: "strip:left:", range: 1...4)
-            || numbered(id, prefix: "strip:right:", range: 1...4)
-            || numbered(id, prefix: "scene:", range: 1...8)
+        for (prefix, range) in numberedPrefixes {
+            if let number = number(in: id, prefix: prefix, range: range) { return "\(prefix)\(number)" }
+        }
+        let isValid = id == "none" || modes.contains(id) || transports.contains(id) || outer.contains(id)
         return isValid ? id : nil
     }
 

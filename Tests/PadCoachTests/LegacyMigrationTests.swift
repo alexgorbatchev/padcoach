@@ -36,19 +36,42 @@ final class LegacyMigrationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: stateBase.appendingPathComponent("apc64-overlay").path))
     }
 
-    func testKeepsExistingNewFolderAndLeavesOldOneInPlace() throws {
+    func testFillsInAnExistingFolderWithoutOverwritingIt() throws {
         let old = root.appendingPathComponent("old", isDirectory: true)
         let new = root.appendingPathComponent("new", isDirectory: true)
-        try write("old", to: old.appendingPathComponent("ui-state.json"))
-        try write("new", to: new.appendingPathComponent("ui-state.json"))
+        try write("old", to: old.appendingPathComponent("runtime/note-calibration.json"))
+        try write("guide", to: old.appendingPathComponent("manual/launchpad.pdf"))
+        try write("backup", to: old.appendingPathComponent("backups/global.bin"))
+        try write("new", to: new.appendingPathComponent("runtime/note-calibration.json"))
+        try FileManager.default.createDirectory(at: new.appendingPathComponent("backups"), withIntermediateDirectories: true)
 
-        XCTAssertFalse(LegacyMigration.moveIfNeeded(from: old, to: new))
-        XCTAssertEqual(try read(new.appendingPathComponent("ui-state.json")), "new")
-        XCTAssertEqual(try read(old.appendingPathComponent("ui-state.json")), "old")
+        LegacyMigration.moveMissing(from: old, to: new)
+
+        XCTAssertEqual(try read(new.appendingPathComponent("runtime/note-calibration.json")), "new")
+        XCTAssertEqual(try read(new.appendingPathComponent("manual/launchpad.pdf")), "guide")
+        XCTAssertEqual(try read(new.appendingPathComponent("backups/global.bin")), "backup")
+        XCTAssertEqual(try read(old.appendingPathComponent("runtime/note-calibration.json")), "old", "a conflicting file stays put")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: old.path), ["runtime"], "emptied folders are removed")
+    }
+
+    func testDeletedDataDoesNotComeBackAtTheNextLaunch() throws {
+        let support = root.appendingPathComponent("support", isDirectory: true)
+        let state = root.appendingPathComponent("state/padcoach/ui-state.json")
+        let calibration = support.appendingPathComponent("PadCoach/runtime/note-calibration.json")
+        try write("old", to: support.appendingPathComponent("APC64Overlay/runtime/note-calibration.json"))
+        try write("new", to: calibration)
+
+        LegacyMigration.run(applicationSupport: support, stateFile: state)
+        XCTAssertEqual(try read(calibration), "new")
+        try FileManager.default.removeItem(at: calibration)
+        LegacyMigration.run(applicationSupport: support, stateFile: state)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: calibration.path))
+        XCTAssertEqual(try read(support.appendingPathComponent("APC64Overlay-superseded/runtime/note-calibration.json")), "old", "kept, but out of the way")
     }
 
     func testDoesNothingWithoutFormerFolder() {
-        XCTAssertFalse(LegacyMigration.moveIfNeeded(from: root.appendingPathComponent("missing"), to: root.appendingPathComponent("new")))
+        LegacyMigration.moveMissing(from: root.appendingPathComponent("missing"), to: root.appendingPathComponent("new"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("new").path))
     }
 }

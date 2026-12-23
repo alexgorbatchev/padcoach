@@ -126,8 +126,9 @@ public final class MIDIObserver: MIDITransport {
     private var destinations: [String: MIDIEndpointRef] = [:]
     private var timer: DispatchSourceTimer?
     private let lock = NSLock()
-    private var lastSourceNames: [String] = []
-    private var lastDestinationNames: [String] = []
+    /// `nil` until the first scan, which is always reported, even when it finds no device.
+    private var lastSourceNames: [String]?
+    private var lastDestinationNames: [String]?
 
     public init(
         selection: MIDIPortSelection,

@@ -264,8 +264,10 @@ enum Command: Equatable {
             case .failure(let err): return .failure(err)
             }
         case "backup":
-            let allSlots = args.contains("--all")
-            return .success(.backup(allSlots: allSlots))
+            guard args.isEmpty || args == ["--all"] else {
+                return .failure(CmdError("usage: backup [--all]"))
+            }
+            return .success(.backup(allSlots: !args.isEmpty))
         case "write-global":
             guard let bytes = APC64Protocol.parseHex(rest), bytes.count == 56 else {
                 return .failure(CmdError("usage: write-global <56 raw hex bytes>"))

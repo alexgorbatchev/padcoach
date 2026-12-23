@@ -28,7 +28,13 @@ final class OverlayModel: ObservableObject {
     @Published private(set) var heldNotes: Set<UInt8> = []
     @Published private(set) var currentChord: ChordMatch?
     @Published private(set) var chordTrail: [String] = []
-    @Published private(set) var noteCalibration: NoteCalibration?
+    /// Measured Note-view layouts. Each controller has its own pads and scale settings.
+    @Published private var noteCalibrations: [ControllerKind: NoteCalibration] = [:]
+    /// The active device's Note-view layout.
+    private(set) var noteCalibration: NoteCalibration? {
+        get { noteCalibrations[activeDevice] }
+        set { noteCalibrations[activeDevice] = newValue }
+    }
     @Published private(set) var calibrationPhase: CalibrationPhase = .idle
     @Published private(set) var calibratedHeldPads: Set<String> = []
     @Published private(set) var stripValues: [Int: Double] = [:]
@@ -106,6 +112,17 @@ final class OverlayModel: ObservableObject {
         refreshStepLights()
     }
 
+    /// Repaints once more after the device has finished a switch the app requested: it is not
+    /// reported back, and lights sent right behind the request can arrive before it.
+    private func repaintAppLEDsAfterSwitch() {
+        switchRepaint?.cancel()
+        switchRepaint = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            self?.repaintAppLEDs()
+        }
+    }
+
     /// Lights the current drill step on the APC64 so the device points at the same control as
     /// the HUD: presses pulse in the step's colour (white by default), held controls glow
     /// steady orange. When the step changes, the previous controls go back to whatever the
@@ -159,20 +176,13 @@ final class OverlayModel: ObservableObject {
         switch mode {
         case .session:
             repaintAppLEDs()
-            if requestedByHost {
-                // A requested view is not reported back, so repaint once more after the
-                // device has finished switching.
-                Task { [weak self] in
-                    try? await Task.sleep(nanoseconds: 150_000_000)
-                    self?.repaintAppLEDs()
-                }
-            }
+            if requestedByHost { repaintAppLEDsAfterSwitch() }
         case .custom:
             customProject = nil
             if ownership == .activeDAW {
                 Task { [weak self] in
                     guard let self else { return }
-                    _ = await self.readProjectRaw(slot: 0)
+                    _ = await self.deviceExchanges.run { await self.readProjectRaw(slot: 0) }
                 }
             }
         default:
@@ -233,12 +243,17 @@ final class OverlayModel: ObservableObject {
     var sysexTimeoutSeconds: Double = 1.5
     var standalonePollSeconds: Double = 2
     private var standalonePoll: Task<Void, Never>?
+    private var switchRepaint: Task<Void, Never>?
 
     private var nextSeq = 1
     private var streamSubscribers: [SocketStreamClient] = []
-    private var identityWaiters: [CheckedContinuation<APC64Identity?, Never>] = []
-    private var globalWaiters: [CheckedContinuation<APC64GlobalSettings?, Never>] = []
-    private var projectWaiters: [UInt8: [CheckedContinuation<APC64Project?, Never>]] = [:]
+    private let identityWaiters = ReplyWaiters<APC64Identity>()
+    private let globalWaiters = ReplyWaiters<APC64GlobalSettings>()
+    private var projectWaiters: [UInt8: ReplyWaiters<APC64Project>] = [:]
+    private let deviceExchanges = DeviceExchangeQueue()
+    /// Devices whose ports have not been listed yet since launch; until all are, the choice of
+    /// active device waits, so the first driver to report does not win over the saved choice.
+    private var unreportedDevices: Set<ControllerKind> = []
 
     init(
         startServices: Bool = true,
@@ -252,26 +267,35 @@ final class OverlayModel: ObservableObject {
         launchpad: LaunchpadDriver? = nil
     ) {
         self.screenEnvironment = screenEnvironment ?? SystemScreenEnvironment()
-        self.apc64Manual = manual ?? ManualLibrary(directory: RuntimePaths.manualDirectory(), source: APC64Device.userGuide)
-        self.launchpadManual = launchpadManual ?? ManualLibrary(directory: RuntimePaths.manualDirectory(), source: LaunchpadDevice.userGuide)
-        // Only the running app persists layout; models built for tests stay in memory.
+        // Only the running app uses the user's own folders. A model built without services gets
+        // a throwaway location that exists only if something is saved there.
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("padcoach-\(UUID().uuidString)", isDirectory: true)
+        let manualDirectory = startServices ? RuntimePaths.manualDirectory() : scratch.appendingPathComponent("manual", isDirectory: true)
+        self.apc64Manual = manual ?? ManualLibrary(directory: manualDirectory, source: APC64Device.userGuide)
+        self.launchpadManual = launchpadManual ?? ManualLibrary(directory: manualDirectory, source: LaunchpadDevice.userGuide)
         let store = uiState ?? (startServices ? UIStateStore(url: UIStateStore.defaultURL()) : .memory())
         self.uiState = store
         self.activeDevice = store.state.activeDevice.flatMap(ControllerKind.init(rawValue:)) ?? .apc64
         self.launchpad = launchpad ?? LaunchpadDriver(startServices: startServices)
-        self.runtimeDirectory = runtimeDirectory ?? RuntimePaths.directory()
+        self.runtimeDirectory = runtimeDirectory
+            ?? (startServices ? RuntimePaths.directory() : scratch.appendingPathComponent("runtime", isDirectory: true))
         // Calibration is saved only by the running app or a model given its own directory, so
         // tests never overwrite the user's saved layout.
         self.persistsCalibration = startServices || runtimeDirectory != nil
-        self.backupsDirectory = backupsDirectory ?? RuntimePaths.backupsDirectory()
+        self.backupsDirectory = backupsDirectory
+            ?? (startServices ? RuntimePaths.backupsDirectory() : scratch.appendingPathComponent("backups", isDirectory: true))
         self.autoClaimDAW = autoClaimDAW
         self.launchpad.session = self
         // The HUD observes this model; republish the Launchpad driver's changes through it.
         launchpadForwarding = self.launchpad.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
-        if startServices {
-            loadSavedCalibration()
-        }
         guard startServices else { return }
+        do {
+            try RuntimePaths.createPrivate(self.runtimeDirectory)
+        } catch {
+            fputs("padcoach: cannot create \(self.runtimeDirectory.path): \(error.localizedDescription)\n", stderr)
+        }
+        loadSavedCalibration()
+        unreportedDevices = Set(ControllerKind.allCases)
 
         let observer = MIDIObserver(
             selection: APC64Device.portSelection,
@@ -318,6 +342,7 @@ final class OverlayModel: ObservableObject {
     }
 
     func updatePorts(sources: [String], destinations: [String]) {
+        unreportedDevices.remove(.apc64)
         let wasConnected = isConnected
         inputPorts = sources
         outputPorts = destinations
@@ -326,7 +351,10 @@ final class OverlayModel: ObservableObject {
             stopStandalonePolling()
             ownership = .offline
             heldControls.removeAll()
+            deviceMode = nil
             forgetDeviceViewState()
+            dismissStandaloneGuide()
+            if activeDevice == .apc64 { forgetPlaying() }
             selectConnectedDevice()
             return
         }
@@ -356,6 +384,9 @@ final class OverlayModel: ObservableObject {
             // A Standalone device accepts the claim silently; its Global Settings reply says so.
             _ = transport.sendSysEx(APC64Protocol.globalSettingsReadRequest(), portHint: "DAW")
             appendEvent(source: "Proxy", kind: "ownership", controlId: nil, channel: nil, note: nil, controller: nil, value: nil, mode: nil, message: "Claimed DAW host mode")
+            // A step may already be on the HUD; light it now that the device takes lights.
+            refreshStepLights()
+            repaintAppLEDsAfterSwitch()
         }
         return ok
     }
@@ -376,14 +407,28 @@ final class OverlayModel: ObservableObject {
             appendEvent(source: "Proxy", kind: "ownership", controlId: nil, channel: nil, note: nil, controller: nil, value: nil, mode: nil, message: "APC64 is in Standalone mode; waiting for Ableton Live mode")
             showStandaloneGuide()
             startStandalonePolling()
-        } else if !standalone, ownership == .standalone {
-            stopStandalonePolling()
-            if sequence?.title == Self.standaloneGuideTitle {
-                sequence = nil
-                syncTargetFromSequence()
+        } else if !standalone {
+            dismissStandaloneGuide()
+            if ownership == .standalone {
+                stopStandalonePolling()
+                claimDAWMode()
             }
-            claimDAWMode()
         }
+    }
+
+    /// Removes the app's own Device Mode guide; an agent's sequence stays.
+    private func dismissStandaloneGuide() {
+        guard sequence?.title == Self.standaloneGuideTitle else { return }
+        sequence = nil
+        syncTargetFromSequence()
+    }
+
+    /// Drops held notes and an unfinished calibration when the device they came from goes away.
+    private func forgetPlaying() {
+        heldNotes.removeAll()
+        currentChord = nil
+        calibratedHeldPads.removeAll()
+        cancelCalibration()
     }
 
     private func showStandaloneGuide() {
@@ -409,6 +454,8 @@ final class OverlayModel: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64((self?.standalonePollSeconds ?? 2) * 1_000_000_000))
                 guard let self, !Task.isCancelled, self.ownership == .standalone else { return }
+                // A guarded edit reads the same block; its replies carry the Device Mode too.
+                guard !self.deviceExchanges.isBusy else { continue }
                 _ = self.transport?.sendSysEx(APC64Protocol.globalSettingsReadRequest(), portHint: "DAW")
             }
         }
@@ -419,9 +466,16 @@ final class OverlayModel: ObservableObject {
         standalonePoll = nil
     }
 
-    /// Hardware output does nothing on a Standalone APC64, so commands say why instead of `ok`.
-    private var standaloneBlock: Response? {
-        ownership == .standalone ? .error(Self.standaloneError) : nil
+    static let passiveError = "the APC64 is passive, so another host may own it; run `claim` first to control lights, OLED and modes"
+
+    /// Why hardware output is refused: a Standalone APC64 ignores it, and a passive one may
+    /// belong to another DAW. Commands say so instead of answering `ok`.
+    private var outputBlock: Response? {
+        switch ownership {
+        case .standalone: return .error(Self.standaloneError)
+        case .passive: return .error(Self.passiveError)
+        case .activeDAW, .offline: return nil
+        }
     }
 
     @discardableResult
@@ -432,14 +486,20 @@ final class OverlayModel: ObservableObject {
         ownership = isConnected ? .passive : .offline
         heldControls.removeAll()
         forgetDeviceViewState()
+        dismissStandaloneGuide()
         appendEvent(source: "Proxy", kind: "ownership", controlId: nil, channel: nil, note: nil, controller: nil, value: nil, mode: nil, message: "Released DAW host mode")
         return ok
     }
 
-    /// Leaving DAW mode or losing the device drops every host-drawn light, and the loaded
-    /// project may change before the next connection.
+    /// Leaving DAW mode or losing the device drops every host-drawn light, strip level and OLED line,
+    /// and the loaded project may change before the next connection.
     private func forgetDeviceViewState() {
         appLEDs.removeAll()
+        stepLights = [:]
+        stripValues.removeAll()
+        stripLEDModes.removeAll()
+        stripLEDColors.removeAll()
+        oledLines.removeAll()
         customProject = nil
         customHeldPads.removeAll()
         calibratedHeldPads.removeAll()
@@ -528,16 +588,12 @@ final class OverlayModel: ObservableObject {
 
         case .identityReply(let id):
             identity = id
-            let waiters = identityWaiters
-            identityWaiters.removeAll()
-            waiters.forEach { $0.resume(returning: id) }
+            identityWaiters.resume(returning: id)
             appendEvent(source: src, kind: "identity", controlId: nil, channel: nil, note: nil, controller: nil, value: nil, mode: nil, message: "Identity FW \(id.firmware)")
 
         case .globalSettingsReply(let settings):
             globalSettings = settings
-            let waiters = globalWaiters
-            globalWaiters.removeAll()
-            waiters.forEach { $0.resume(returning: settings) }
+            globalWaiters.resume(returning: settings)
             if ownership != .standalone {
                 appendEvent(source: src, kind: "global", controlId: nil, channel: nil, note: nil, controller: nil, value: nil, mode: nil, message: "Global settings (\(settings.deviceModeName), LED \(settings.ledPercent)%)")
             }
@@ -548,8 +604,7 @@ final class OverlayModel: ObservableObject {
             if project.slot == 0, deviceMode == .custom {
                 customProject = project
             }
-            let waiters = projectWaiters.removeValue(forKey: project.slot) ?? []
-            waiters.forEach { $0.resume(returning: project) }
+            projectWaiters[project.slot]?.resume(returning: project)
             appendEvent(source: src, kind: "project", controlId: nil, channel: nil, note: nil, controller: nil, value: Int(project.slot), mode: nil, message: "Project slot \(project.slot) loaded")
 
         case .rawSysEx(let bytes):
@@ -815,6 +870,18 @@ final class OverlayModel: ObservableObject {
         }
     }
 
+    private static let calibrationTitle = "Note Calibration"
+
+    /// Stops a running calibration and removes its guide, so later notes are played, not measured.
+    private func cancelCalibration() {
+        guard calibrationPhase != .idle else { return }
+        calibrationPhase = .idle
+        if sequence?.title == Self.calibrationTitle {
+            sequence = nil
+            syncTargetFromSequence()
+        }
+    }
+
     private func showCalibrationStep(pad: String, tap: Int, of total: Int, instruction: String, captured: UInt8?) {
         let step = SequenceStep(
             index: 1,
@@ -828,7 +895,7 @@ final class OverlayModel: ObservableObject {
             completed: false,
             observed: false
         )
-        sequence = TutorSequence(title: "Note Calibration", autoAdvance: false, currentIndex: 0, steps: [step])
+        sequence = TutorSequence(title: Self.calibrationTitle, autoAdvance: false, currentIndex: 0, steps: [step])
         syncTargetFromSequence()
     }
 
@@ -841,28 +908,28 @@ final class OverlayModel: ObservableObject {
         appendEvent(source: "Proxy", kind: "calibration", controlId: nil, channel: nil, note: nil, controller: nil, value: nil, mode: nil, message: "Calibrated Note view (\(cal.layoutGuess))")
     }
 
-    private var calibrationFileURL: URL {
-        runtimeDirectory.appendingPathComponent("note-calibration.json")
+    /// The APC64 keeps the file name used before layouts were stored per device.
+    private func calibrationFileURL(_ kind: ControllerKind) -> URL {
+        runtimeDirectory.appendingPathComponent(kind == .apc64 ? "note-calibration.json" : "note-calibration-\(kind.rawValue).json")
     }
 
     private func loadSavedCalibration() {
-        guard let data = try? Data(contentsOf: calibrationFileURL),
-              let cal = try? JSONDecoder().decode(NoteCalibration.self, from: data) else {
-            return
+        for kind in ControllerKind.allCases {
+            guard let data = try? Data(contentsOf: calibrationFileURL(kind)) else { continue }
+            noteCalibrations[kind] = try? JSONDecoder().decode(NoteCalibration.self, from: data)
         }
-        noteCalibration = cal
     }
 
     private func saveCalibration(_ cal: NoteCalibration) {
         guard persistsCalibration else { return }
         if let data = try? JSONEncoder().encode(cal) {
-            try? data.write(to: calibrationFileURL)
+            try? data.write(to: calibrationFileURL(activeDevice), options: .atomic)
         }
     }
 
     private func clearSavedCalibration() {
         guard persistsCalibration else { return }
-        try? FileManager.default.removeItem(at: calibrationFileURL)
+        try? FileManager.default.removeItem(at: calibrationFileURL(activeDevice))
     }
 
     func handleSocketLine(_ line: String) async -> SocketReply {
@@ -873,14 +940,14 @@ final class OverlayModel: ObservableObject {
         case .failure(let error):
             return .once(.error(error.localizedDescription))
         case .success(.watch(let sinceSeq, let maxCount)):
-            let backfill: [String]
-            if let sinceSeq {
-                backfill = events.filter { $0.seq > sinceSeq }.reversed().map { encodeEventLine($0) }
-            } else {
-                backfill = []
-            }
-            return .stream(initialLines: backfill, maxEvents: maxCount) { [weak self] client in
-                self?.streamSubscribers.append(client)
+            return .stream(maxEvents: maxCount) { [weak self] client in
+                guard let self else { return client.close() }
+                if let sinceSeq {
+                    for event in self.events.filter({ $0.seq > sinceSeq }).reversed() {
+                        guard client.sendLine(self.encodeEventLine(event)) else { return }
+                    }
+                }
+                self.streamSubscribers.append(client)
             }
         case .success:
             return .once(await handleAsync(line))
@@ -912,17 +979,20 @@ final class OverlayModel: ObservableObject {
             case .identity:
                 return await queryIdentity()
             case .globalSettings:
-                return await queryGlobalSettings()
+                return await deviceExchanges.run { await self.queryGlobalSettings() }
             case .globalSet(let pairs):
-                return await guardedGlobalSet(pairs)
+                return await deviceExchanges.run { await self.guardedGlobalSet(pairs) }
             case .project(let slot):
-                return await queryProject(slot: slot)
+                return await deviceExchanges.run { await self.queryProject(slot: slot) }
             case .projectPad(let slot, let padID, let patch):
-                return await guardedProjectPad(slot: slot, padID: padID, patch: patch)
+                return await deviceExchanges.run { await self.guardedProjectPad(slot: slot, padID: padID, patch: patch) }
             case .projectStrip(let slot, let strip, let patch):
-                return await guardedProjectStrip(slot: slot, strip: strip, patch: patch)
+                return await deviceExchanges.run { await self.guardedProjectStrip(slot: slot, strip: strip, patch: patch) }
             case .backup(let allSlots):
-                return await runBackup(allSlots: allSlots)
+                return await deviceExchanges.run { await self.runBackup(allSlots: allSlots) }
+            case .writeGlobalHex, .writeProjectHex, .rawSysEx:
+                // Raw writes wait their turn too, or they could land inside a guarded edit.
+                return await deviceExchanges.run { self.handleSync(command) }
             case .manual(.fetch(let path)):
                 do {
                     try await manual.fetch(from: path)
@@ -940,26 +1010,29 @@ final class OverlayModel: ObservableObject {
         switch command {
         case .highlight(let id, let instruction):
             guard let normalized = activeCatalog.normalize(id) else { return .error("unknown control ID: \(id)") }
+            cancelCalibration()
             sequence = nil
             target = Target(id: normalized, instruction: instruction ?? activeCatalog.instruction(for: normalized))
             return .ok
 
         case .show(let step):
+            cancelCalibration()
             let seq = TutorSequence(title: step.instruction, autoAdvance: false, currentIndex: 0, steps: [step])
             sequence = seq
             syncTargetFromSequence()
             return .json(seq.jsonObject())
 
         case .seqStart(let title, let autoAdvance):
+            cancelCalibration()
             let seq = TutorSequence(title: title, autoAdvance: autoAdvance, currentIndex: 0, steps: [])
             sequence = seq
             syncTargetFromSequence()
             return .json(seq.jsonObject())
 
-        case .seqAdd(var step):
+        case .seqAdd(let step):
+            cancelCalibration()
             var seq = sequence ?? TutorSequence(title: "GUIDED SEQUENCE", autoAdvance: false, currentIndex: 0, steps: [])
-            step.index = seq.steps.count + 1
-            seq.steps.append(step)
+            seq.append(step)
             sequence = seq
             syncTargetFromSequence()
             return .json(seq.jsonObject())
@@ -970,6 +1043,8 @@ final class OverlayModel: ObservableObject {
             guard seq.steps.indices.contains(idx) else {
                 return .error("step out of range (1..\(seq.steps.count))")
             }
+            // Editing the calibration guide takes it over; notes stop driving it.
+            calibrationPhase = .idle
             step.index = oneBasedIndex
             step.completed = seq.steps[idx].completed
             seq.steps[idx] = step
@@ -983,13 +1058,13 @@ final class OverlayModel: ObservableObject {
             guard seq.steps.indices.contains(idx) else {
                 return .error("step out of range (1..\(seq.steps.count))")
             }
-            seq.steps.remove(at: idx)
+            calibrationPhase = .idle
+            seq.remove(at: idx)
             if seq.steps.isEmpty {
                 sequence = nil
                 syncTargetFromSequence()
                 return .ok
             }
-            seq.renumber()
             sequence = seq
             syncTargetFromSequence()
             return .json(seq.jsonObject())
@@ -1000,10 +1075,7 @@ final class OverlayModel: ObservableObject {
             guard seq.steps.indices.contains(idx) else {
                 return .error("step out of range (1..\(seq.steps.count))")
             }
-            for i in 0..<idx {
-                seq.steps[i].completed = true
-            }
-            seq.currentIndex = idx
+            seq.jump(to: idx)
             sequence = seq
             syncTargetFromSequence()
             return .json(seq.jsonObject())
@@ -1031,6 +1103,7 @@ final class OverlayModel: ObservableObject {
             return .json(seq.jsonObject())
 
         case .clear:
+            cancelCalibration()
             sequence = nil
             target = Target()
             screenMarkers = []
@@ -1102,7 +1175,7 @@ final class OverlayModel: ObservableObject {
             return .ok
 
         case .mode(let mode):
-            if let blocked = standaloneBlock { return blocked }
+            if let blocked = outputBlock { return blocked }
             guard let transport, transport.sendSysEx(APC64Protocol.padModeRequest(mode), portHint: "DAW") else {
                 return .error("no APC64 DAW destination connected")
             }
@@ -1112,7 +1185,7 @@ final class OverlayModel: ObservableObject {
             return .ok
 
         case .oled(let row, let text):
-            if let blocked = standaloneBlock { return blocked }
+            if let blocked = outputBlock { return blocked }
             guard let transport, transport.sendSysEx(APC64Protocol.oledText(row: row, text: text), portHint: "DAW") else {
                 return .error("no APC64 DAW destination connected")
             }
@@ -1120,14 +1193,14 @@ final class OverlayModel: ObservableObject {
             return .ok
 
         case .oledColor(let color):
-            if let blocked = standaloneBlock { return blocked }
+            if let blocked = outputBlock { return blocked }
             guard let transport, transport.sendChannelMIDI(APC64Protocol.oledBacklight(color: color), portHint: "DAW") else {
                 return .error("no APC64 DAW destination connected")
             }
             return .ok
 
         case .led(let controlID, let color, let behavior):
-            if let blocked = standaloneBlock { return blocked }
+            if let blocked = outputBlock { return blocked }
             let resolvedID = ControlID.normalize(controlID) ?? controlID
             guard let msg = APC64Protocol.controlLEDMessage(id: resolvedID, color: color, behavior: behavior) else {
                 return .error("control has no addressable DAW LED: \(controlID)")
@@ -1143,7 +1216,7 @@ final class OverlayModel: ObservableObject {
             return .ok
 
         case .ledClear:
-            if let blocked = standaloneBlock { return blocked }
+            if let blocked = outputBlock { return blocked }
             guard let transport else { return .error("no APC64 DAW destination connected") }
             var sentAny = false
             for note: UInt8 in 0...126 {
@@ -1151,11 +1224,16 @@ final class OverlayModel: ObservableObject {
                     sentAny = true
                 }
             }
-            if sentAny { appLEDs.removeAll() }
+            if sentAny {
+                appLEDs.removeAll()
+                // The current step's light belongs to the drill, not to the agent's lights.
+                stepLights = [:]
+                refreshStepLights()
+            }
             return sentAny ? .ok : .error("no APC64 DAW destination connected")
 
         case .stripLED(let strip, let mode, let color, let value):
-            if let blocked = standaloneBlock { return blocked }
+            if let blocked = outputBlock { return blocked }
             guard let transport else { return .error("no APC64 DAW destination connected") }
             guard let modeMsg = APC64Protocol.stripLEDModeMessage(strip: strip, mode: mode),
                   transport.sendChannelMIDI(modeMsg, portHint: "DAW") else {
@@ -1208,14 +1286,14 @@ final class OverlayModel: ObservableObject {
 
         case .calibrateSet(let bl, let tr):
             let cal = NoteCalibration(bottomLeftNote: bl, topRightNote: tr)
+            cancelCalibration()
             noteCalibration = cal
-            calibrationPhase = .idle
             saveCalibration(cal)
             return .json(cal.jsonObject())
 
         case .calibrateClear:
+            cancelCalibration()
             noteCalibration = nil
-            calibrationPhase = .idle
             calibratedHeldPads.removeAll()
             clearSavedCalibration()
             return .ok
@@ -1228,12 +1306,15 @@ final class OverlayModel: ObservableObject {
         }
     }
 
+    /// Saves `bytes` under a name no earlier backup can have, so quick edits keep every original.
     private func writeBackupFile(label: String, bytes: [UInt8]) -> URL? {
-        try? FileManager.default.createDirectory(at: backupsDirectory, withIntermediateDirectories: true)
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let url = backupsDirectory.appendingPathComponent("\(stamp)-\(label).bin")
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let url = backupsDirectory.appendingPathComponent("\(stamp)-\(label)-\(UUID().uuidString.prefix(8)).bin")
         do {
-            try Data(bytes).write(to: url)
+            try RuntimePaths.createPrivate(backupsDirectory)
+            try Data(bytes).write(to: url, options: .withoutOverwriting)
             return url
         } catch {
             return nil
@@ -1244,59 +1325,122 @@ final class OverlayModel: ObservableObject {
         guard let transport, transport.sendSysEx(APC64Protocol.globalSettingsReadRequest(), portHint: "DAW") else {
             return nil
         }
-        return await awaitWithTimeout(seconds: sysexTimeoutSeconds) { continuation in
-            self.globalWaiters.append(continuation)
-        } onTimeout: {
-            let pending = self.globalWaiters
-            self.globalWaiters.removeAll()
-            pending.forEach { $0.resume(returning: nil) }
-        }
+        return await globalWaiters.next(within: sysexTimeoutSeconds)
     }
 
     private func readProjectRaw(slot: UInt8) async -> APC64Project? {
         guard let transport, transport.sendSysEx(APC64Protocol.projectReadRequest(slot: slot), portHint: "DAW") else {
             return nil
         }
-        return await awaitWithTimeout(seconds: sysexTimeoutSeconds) { continuation in
-            self.projectWaiters[slot, default: []].append(continuation)
-        } onTimeout: {
-            let pending = self.projectWaiters.removeValue(forKey: slot) ?? []
-            pending.forEach { $0.resume(returning: nil) }
+        return await projectWaiters(slot).next(within: sysexTimeoutSeconds)
+    }
+
+    private func projectWaiters(_ slot: UInt8) -> ReplyWaiters<APC64Project> {
+        if let existing = projectWaiters[slot] { return existing }
+        let created = ReplyWaiters<APC64Project>()
+        projectWaiters[slot] = created
+        return created
+    }
+
+    /// A settings block on the device that guarded writes back up, change and verify.
+    private struct GuardedBlock {
+        let name: String
+        let backupLabel: String
+        let size: Int
+        let read: @MainActor () async -> [UInt8]?
+        let writeMessage: ([UInt8]) -> [UInt8]
+    }
+
+    private var globalBlock: GuardedBlock {
+        GuardedBlock(
+            name: "global settings",
+            backupLabel: "global",
+            size: APC64GlobalSettings.byteCount,
+            read: { await self.readGlobalSettingsRaw()?.rawBytes },
+            writeMessage: { APC64Protocol.encodeGlobalSettings(APC64GlobalSettings(rawBytes: $0)) }
+        )
+    }
+
+    private func projectBlock(slot: UInt8) -> GuardedBlock {
+        GuardedBlock(
+            name: "project slot \(slot)",
+            backupLabel: "project-slot-\(slot)",
+            size: APC64Project.byteCount,
+            read: { await self.readProjectRaw(slot: slot)?.rawBytes },
+            writeMessage: { APC64Protocol.encodeProject(APC64Project(slot: slot, rawBytes: $0)) }
+        )
+    }
+
+    private enum ReadBack {
+        case match, mismatch, noReply
+    }
+
+    /// Whether the device now holds `expected`. A reply to an earlier unrelated read (claiming
+    /// also reads Global Settings) can arrive first, so a mismatch is read again before it counts.
+    private func readBack(_ block: GuardedBlock, expecting expected: [UInt8]) async -> ReadBack {
+        var result = ReadBack.noReply
+        for _ in 0..<3 {
+            guard let bytes = await block.read() else { return result }
+            if bytes == expected { return .match }
+            result = .mismatch
         }
+        return result
+    }
+
+    /// Backs up a block, writes the changed bytes and verifies them. A write that cannot be
+    /// verified is undone, and the error says whether the device confirmed that.
+    private func guardedWrite(
+        _ block: GuardedBlock,
+        change: (inout [UInt8]) -> Result<Void, Error>
+    ) async -> Result<(bytes: [UInt8], backup: URL), Error> {
+        guard let transport else { return .failure(CmdError("no APC64 DAW destination connected")) }
+        guard let original = await block.read() else {
+            return .failure(CmdError("failed to read \(block.name) before write"))
+        }
+        guard original.count == block.size else {
+            return .failure(CmdError("the APC64 sent \(original.count) bytes of \(block.name) instead of \(block.size); nothing was written"))
+        }
+        var updated = original
+        if case .failure(let error) = change(&updated) { return .failure(error) }
+        guard let backup = writeBackupFile(label: block.backupLabel, bytes: original) else {
+            return .failure(CmdError("failed to back up \(block.name) before write"))
+        }
+        guard transport.sendSysEx(block.writeMessage(updated), portHint: "DAW") else {
+            return .failure(CmdError("failed to send \(block.name) SysEx"))
+        }
+
+        let reason: String
+        switch await readBack(block, expecting: updated) {
+        case .match: return .success((updated, backup))
+        case .mismatch: reason = "read-back verification mismatch"
+        case .noReply: reason = "read-back timed out"
+        }
+        if transport.sendSysEx(block.writeMessage(original), portHint: "DAW"),
+           await readBack(block, expecting: original) == .match {
+            return .failure(CmdError("\(reason); rolled back \(block.name) from \(backup.path)"))
+        }
+        return .failure(CmdError("\(reason); the rollback of \(block.name) is not confirmed, so check the device. The original is saved at \(backup.path)"))
     }
 
     private func guardedGlobalSet(_ pairs: [KeyValuePair]) async -> Response {
-        guard let transport else { return .error("no APC64 DAW destination connected") }
-        guard let original = await readGlobalSettingsRaw() else {
-            return .error("failed to read current global settings before write")
-        }
-        var updated = original
-        for pair in pairs {
-            if case .failure(let err) = updated.applySetting(key: pair.key, value: pair.value) {
-                return .error(err.localizedDescription)
+        let result = await guardedWrite(globalBlock) { bytes in
+            var settings = APC64GlobalSettings(rawBytes: bytes)
+            for pair in pairs {
+                if case .failure(let error) = settings.applySetting(key: pair.key, value: pair.value) {
+                    return .failure(error)
+                }
             }
+            bytes = settings.rawBytes
+            return .success(())
         }
-        guard let backupURL = writeBackupFile(label: "global", bytes: original.rawBytes) else {
-            return .error("failed to write global settings backup before write")
+        switch result {
+        case .failure(let error):
+            return .error(error.localizedDescription)
+        case .success(let written):
+            let settings = APC64GlobalSettings(rawBytes: written.bytes)
+            globalSettings = settings
+            return .json(settings.jsonObject().merging(["backupPath": written.backup.path, "verified": true]) { _, new in new })
         }
-
-        guard transport.sendSysEx(APC64Protocol.encodeGlobalSettings(updated), portHint: "DAW") else {
-            return .error("failed to send global settings SysEx")
-        }
-        guard let readBack = await readGlobalSettingsRaw() else {
-            _ = transport.sendSysEx(APC64Protocol.encodeGlobalSettings(original), portHint: "DAW")
-            return .error("read-back timed out; rolled back global settings from \(backupURL.path)")
-        }
-        guard readBack.rawBytes == updated.rawBytes else {
-            _ = transport.sendSysEx(APC64Protocol.encodeGlobalSettings(original), portHint: "DAW")
-            return .error("read-back verification mismatch; rolled back global settings from \(backupURL.path)")
-        }
-
-        globalSettings = readBack
-        var obj = readBack.jsonObject()
-        obj["backupPath"] = backupURL.path
-        obj["verified"] = true
-        return .json(obj)
     }
 
     private func guardedProjectPad(slot: UInt8, padID: String, patch: ProjectPadPatch) async -> Response {
@@ -1315,50 +1459,42 @@ final class OverlayModel: ObservableObject {
     }
 
     private func guardedProjectMutation(slot: UInt8, mutate: (inout APC64Project) -> Void) async -> Response {
-        guard let transport else { return .error("no APC64 DAW destination connected") }
-        guard let original = await readProjectRaw(slot: slot) else {
-            return .error("failed to read project slot \(slot) before write")
+        let result = await guardedWrite(projectBlock(slot: slot)) { bytes in
+            var project = APC64Project(slot: slot, rawBytes: bytes)
+            mutate(&project)
+            bytes = project.rawBytes
+            return .success(())
         }
-        guard let backupURL = writeBackupFile(label: "project-slot-\(slot)", bytes: original.rawBytes) else {
-            return .error("failed to write project slot \(slot) backup before write")
+        switch result {
+        case .failure(let error):
+            return .error(error.localizedDescription)
+        case .success(let written):
+            let project = APC64Project(slot: slot, rawBytes: written.bytes)
+            cachedProjects[slot] = project
+            return .json(project.jsonObject().merging(["backupPath": written.backup.path, "verified": true]) { _, new in new })
         }
-
-        var updated = original
-        mutate(&updated)
-
-        guard transport.sendSysEx(APC64Protocol.encodeProject(updated), portHint: "DAW") else {
-            return .error("failed to send project slot \(slot) SysEx")
-        }
-        guard let readBack = await readProjectRaw(slot: slot) else {
-            _ = transport.sendSysEx(APC64Protocol.encodeProject(original), portHint: "DAW")
-            return .error("read-back timed out; rolled back project slot \(slot) from \(backupURL.path)")
-        }
-        guard readBack.rawBytes == updated.rawBytes else {
-            _ = transport.sendSysEx(APC64Protocol.encodeProject(original), portHint: "DAW")
-            return .error("read-back verification mismatch; rolled back project slot \(slot) from \(backupURL.path)")
-        }
-
-        cachedProjects[slot] = readBack
-        var obj = readBack.jsonObject()
-        obj["backupPath"] = backupURL.path
-        obj["verified"] = true
-        return .json(obj)
     }
 
+    /// Saves Global Settings and project slots. Anything that could not be saved makes the
+    /// whole command an error, so a partial backup never passes for a complete one.
     private func runBackup(allSlots: Bool) async -> Response {
         var saved: [String: String] = [:]
-        if let gs = await readGlobalSettingsRaw(), let url = writeBackupFile(label: "global", bytes: gs.rawBytes) {
-            saved["global"] = url.path
-        }
+        var failed: [String] = []
         let slots: [UInt8] = allSlots ? Array(0...24) : [0]
-        for slot in slots {
-            if let proj = await readProjectRaw(slot: slot),
-               let url = writeBackupFile(label: "project-slot-\(slot)", bytes: proj.rawBytes) {
-                saved["slot:\(slot)"] = url.path
+        let blocks = [("global", globalBlock)] + slots.map { ("slot:\($0)", projectBlock(slot: $0)) }
+        for (key, block) in blocks {
+            if let bytes = await block.read(), bytes.count == block.size,
+               let url = writeBackupFile(label: block.backupLabel, bytes: bytes) {
+                saved[key] = url.path
+            } else {
+                failed.append(key)
             }
         }
         guard !saved.isEmpty else {
-            return .error("backup failed: no replies from APC64")
+            return .error("backup failed: nothing could be read from the APC64 or saved")
+        }
+        guard failed.isEmpty else {
+            return .error("backup incomplete: \(failed.joined(separator: ", ")) not saved; \(saved.count) saved in \(backupsDirectory.path)")
         }
         return .json(["backups": saved, "count": saved.count])
     }
@@ -1370,14 +1506,7 @@ final class OverlayModel: ObservableObject {
             }
             return .error("no APC64 DAW destination connected")
         }
-        let reply = await awaitWithTimeout(seconds: 1.5) { continuation in
-            self.identityWaiters.append(continuation)
-        } onTimeout: {
-            let pending = self.identityWaiters
-            self.identityWaiters.removeAll()
-            pending.forEach { $0.resume(returning: nil) }
-        }
-        if let reply {
+        if let reply = await identityWaiters.next(within: sysexTimeoutSeconds) {
             return .json(["firmware": reply.firmware, "serial": reply.serial, "cached": false])
         }
         return .error("timed out waiting for APC64 identity reply")
@@ -1392,14 +1521,7 @@ final class OverlayModel: ObservableObject {
             }
             return .error("no APC64 DAW destination connected")
         }
-        let reply = await awaitWithTimeout(seconds: 1.5) { continuation in
-            self.globalWaiters.append(continuation)
-        } onTimeout: {
-            let pending = self.globalWaiters
-            self.globalWaiters.removeAll()
-            pending.forEach { $0.resume(returning: nil) }
-        }
-        if let reply {
+        if let reply = await globalWaiters.next(within: sysexTimeoutSeconds) {
             var obj = reply.jsonObject()
             obj["cached"] = false
             return .json(obj)
@@ -1416,32 +1538,12 @@ final class OverlayModel: ObservableObject {
             }
             return .error("no APC64 DAW destination connected")
         }
-        let reply = await awaitWithTimeout(seconds: 2.0) { continuation in
-            self.projectWaiters[slot, default: []].append(continuation)
-        } onTimeout: {
-            let pending = self.projectWaiters.removeValue(forKey: slot) ?? []
-            pending.forEach { $0.resume(returning: nil) }
-        }
-        if let reply {
+        if let reply = await projectWaiters(slot).next(within: sysexTimeoutSeconds + 0.5) {
             var obj = reply.jsonObject()
             obj["cached"] = false
             return .json(obj)
         }
         return .error("timed out waiting for APC64 project slot \(slot) reply")
-    }
-
-    private func awaitWithTimeout<T>(
-        seconds: Double,
-        register: @escaping (CheckedContinuation<T?, Never>) -> Void,
-        onTimeout: @escaping @MainActor () -> Void
-    ) async -> T? {
-        await withCheckedContinuation { continuation in
-            register(continuation)
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-                onTimeout()
-            }
-        }
     }
 
     private func syncTargetFromSequence() {
@@ -1667,12 +1769,10 @@ extension OverlayModel {
         case .launchpad:
             launchpad.release()
         }
+        forgetPlaying()
         activeDevice = kind
         sequence = nil
         target = Target()
-        heldNotes.removeAll()
-        currentChord = nil
-        calibratedHeldPads.removeAll()
         hideManual(byUser: false)
         if byUser {
             uiState.update { $0.activeDevice = kind.rawValue }
@@ -1683,12 +1783,15 @@ extension OverlayModel {
         appendEvent(source: "Proxy", kind: "device", controlId: nil, channel: nil, note: nil, controller: nil, value: nil, mode: kind.rawValue, message: "Device → \(kind.shortName)")
     }
 
-    /// One device at a time: when the active device is not connected and the other one is,
-    /// switch to it. With both (or neither) connected the current choice stands.
+    /// One device at a time: the only connected one, or with both connected the one the user
+    /// last chose. With neither connected, or no saved choice, the current one stands.
     func selectConnectedDevice() {
-        let other: ControllerKind = activeDevice == .apc64 ? .launchpad : .apc64
-        if !isConnected(activeDevice), isConnected(other) {
-            switchDevice(to: other, byUser: false)
+        guard unreportedDevices.isEmpty else { return }
+        let connected = ControllerKind.allCases.filter(isConnected)
+        if connected.count == 1 {
+            switchDevice(to: connected[0], byUser: false)
+        } else if connected.count > 1, let saved = uiState.state.activeDevice.flatMap(ControllerKind.init(rawValue:)) {
+            switchDevice(to: saved, byUser: false)
         }
     }
 }
@@ -1722,6 +1825,8 @@ extension OverlayModel: ControllerSessionHooks {
     }
 
     func deviceConnectionChanged() {
+        unreportedDevices.remove(.launchpad)
+        if activeDevice == .launchpad, !launchpad.isConnected { forgetPlaying() }
         selectConnectedDevice()
     }
 }

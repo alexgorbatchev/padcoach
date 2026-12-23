@@ -40,8 +40,8 @@ public enum ManualCommand: Equatable {
             var i = 0
             while i < rest.count {
                 if rest[i] == "--limit" {
-                    guard i + 1 < rest.count, let n = Int(rest[i + 1]), (1...66).contains(n) else {
-                        return .failure(CmdError("--limit expects 1..66"))
+                    guard i + 1 < rest.count, let n = Int(rest[i + 1]), n >= 1 else {
+                        return .failure(CmdError("--limit expects a positive number of pages"))
                     }
                     limit = n
                     i += 2
@@ -210,7 +210,7 @@ extension ManualLibrary {
     public func install(_ data: Data) throws {
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard digest == expectedSHA256 else {
-            throw CmdError("checksum mismatch (got \(digest.prefix(12))…, expected \(expectedSHA256.prefix(12))…); Akai may have published a new guide revision")
+            throw CmdError("checksum mismatch (got \(digest.prefix(12))…, expected \(expectedSHA256.prefix(12))…); the manufacturer may have published a new guide revision")
         }
         guard PDFDocument(data: data) != nil else { throw CmdError("file is not a readable PDF") }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

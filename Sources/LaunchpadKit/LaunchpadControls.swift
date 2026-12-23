@@ -93,8 +93,8 @@ public enum LaunchpadControls {
         if canonical == "none" || canonical == "setup" { return canonical }
         if let (row, col) = padCoordinates(canonical) { return "pad:\(row),\(col)" }
         if (topRow + leftColumn).contains(where: { $0.id == canonical }) { return canonical }
-        for prefix in ["scene:", "track:", "track-control:"] where numbered(canonical, prefix: prefix) != nil {
-            return canonical
+        for prefix in ["scene:", "track:", "track-control:"] {
+            if let n = numbered(canonical, prefix: prefix) { return "\(prefix)\(n)" }
         }
         return nil
     }

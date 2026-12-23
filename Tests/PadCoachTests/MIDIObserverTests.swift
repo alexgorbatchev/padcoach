@@ -5,6 +5,21 @@ import XCTest
 /// Sends through a real CoreMIDI virtual destination, so CoreMIDI runs the SysEx completion
 /// callback exactly as it does for a hardware port.
 final class MIDIObserverTests: XCTestCase {
+    func testTheFirstScanIsReportedEvenWithoutADevice() {
+        let reported = expectation(description: "ports reported")
+        let observer = MIDIObserver(
+            selection: MIDIPortSelection(clientName: "PadCoach Test Empty", belongsToDevice: { _ in false }, isPrimary: { _ in false }),
+            onMessage: { _, _, _ in },
+            onPortsChanged: { sources, destinations in
+                XCTAssertTrue(sources.isEmpty && destinations.isEmpty)
+                reported.fulfill()
+            }
+        )
+        observer.start()
+        defer { observer.stop() }
+        wait(for: [reported], timeout: 5)
+    }
+
     func testSysExReachesTheDestinationAndCompletesWithoutCrashing() throws {
         let token = "PadCoach Test \(UUID().uuidString.prefix(8))"
         let received = expectation(description: "virtual destination receives the SysEx frames")

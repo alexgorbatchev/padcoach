@@ -333,7 +333,7 @@ struct FaceplateView: View {
             gap: badgeGap,
             bounds: bounds
         )
-        let resolvedExpected = expectedColorRaw.map(ExpectedColorPalette.resolve)
+        let resolvedExpected = expectedColorRaw.map { ExpectedColorPalette.resolve($0, catalog: model.activeCatalog) }
         let isPad = control.id.hasPrefix("pad:")
         let fillTint = resolvedExpected.map { $0.color.opacity(isPad ? 0.58 : 0.16) } ?? accentYellow.opacity(isPad ? 0.16 : 0.10)
 
@@ -511,7 +511,7 @@ struct FaceplateView: View {
                    step.expectedColor != nil || step.expectedOled != nil || step.expectedText != nil {
                     VStack(alignment: .leading, spacing: 4) {
                         if let rawColor = step.expectedColor {
-                            let resolved = ExpectedColorPalette.resolve(rawColor)
+                            let resolved = ExpectedColorPalette.resolve(rawColor, catalog: model.activeCatalog)
                             HStack(spacing: 5) {
                                 Circle()
                                     .fill(resolved.color)
@@ -651,7 +651,7 @@ struct FaceplateView: View {
                             .background(modeGreen, in: RoundedRectangle(cornerRadius: 3))
                             .lineLimit(1)
                     }
-                    if model.heldControls.contains("shift") {
+                    if model.activeHeldControls.contains("shift") {
                         Text("SHIFT")
                             .font(AppFonts.font(size: 8.5, weight: .bold))
                             .foregroundStyle(.black)

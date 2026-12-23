@@ -47,7 +47,7 @@ just setup
 just run
 ```
 
-By default, the app claims APC64 DAW host mode when an APC64 connects (compatible with openDAW, which uses Web MIDI note/CC ports) and cleanly sends DAW-mode-off on quit, `SIGINT`, `SIGTERM`, or `release`. The APC64 must have its Device Mode set to Ableton Live: in Standalone it ignores host control, so the app reports `standalone` ownership, shows the switch on the HUD (hold SHIFT, press CUSTOM, then the leftmost lit pad in row 3) and takes over once the device switches. Pass `--passive` to launch in observe-only mode alongside Ableton Live or Bitwig:
+By default, the app claims APC64 DAW host mode when an APC64 connects (compatible with openDAW, which uses Web MIDI note/CC ports) and cleanly sends DAW-mode-off on quit, `SIGINT`, `SIGTERM`, or `release`. The APC64 must have its Device Mode set to Ableton Live: in Standalone it ignores host control, so the app reports `standalone` ownership, shows the switch on the HUD (hold SHIFT, press CUSTOM, then the leftmost lit pad in row 3) and takes over once the device switches. Pass `--passive` to launch in observe-only mode alongside Ableton Live or Bitwig; commands that light or switch the APC64 are refused until `claim`:
 
 ```sh
 .build/debug/padcoach --passive
@@ -55,7 +55,7 @@ By default, the app claims APC64 DAW host mode when an APC64 connects (compatibl
 
 The HUD shows one device at a time: the only connected one, otherwise the last one chosen with `padcoach device <apc64|launchpad>` (saved across restarts). Switching releases the previous device back to standalone use.
 
-PadCoach was called APC64 Overlay (`apc64-overlay`). Its first launch moves the old `~/Library/Application Support/APC64Overlay` and `$XDG_STATE_HOME/apc64-overlay` folders to their new names, unless the new ones already exist.
+PadCoach was called APC64 Overlay (`apc64-overlay`). At launch it moves files from the old `~/Library/Application Support/APC64Overlay` and `$XDG_STATE_HOME/apc64-overlay` folders to the new ones; a file that already exists under the new name is never overwritten, and its old copy is kept in a folder ending in `-superseded`.
 
 The required independent recipes are `just setup` and `just run`; `just test` and `just check` cover protocol, proxy, geometry, and build verification.
 
@@ -126,6 +126,8 @@ padcoach project-pad 0 pad:-1,1 --note C4 --color "#ff0000" --aftertouch on --ch
 padcoach project-strip 0 1 --cc 74 --bipolar on --color cyan
 padcoach backup                 # save Global + slot 0 binary backups under Application Support
 padcoach backup --all           # save Global + all slots 0..24
+
+# Raw writes: no backup, verification or rollback
 padcoach write-global <56 raw hex bytes>
 padcoach write-project <0..24> <880 raw hex bytes>
 padcoach raw-midi <1..3 hex bytes>
@@ -156,7 +158,7 @@ The protocol follows Novation's Programmer's Reference. Not yet confirmed on har
 ## Hardware capabilities & limits
 
 - **Full DAW-port telemetry & output (firmware 1.2.1.6):** In DAW host mode, the proxy receives live pad-mode reports (`0x19`), physical button/transport/track/scene/shift/encoder presses, 14-bit touch-strip positions, and played notes/velocity/poly-aftertouch across all 4 USB MIDI ports (`DAW`, `Notes`, `MIDI`, `Custom`). It can drive Session/button/strip LEDs with the exact 128-entry APC64/Ableton RGB palette (by index, name, or nearest `#RRGGBB`), OLED text/backlight, programmatic mode switches, Global Settings (`0x17`/`0x18`), and Project slots 0–24 (`0x13`/`0x14`).
-- **Guarded SysEx persistence:** High-level `global-set`, `project-pad`, and `project-strip` commands read the live block first, persist a timestamped raw backup under `~/Library/Application Support/PadCoach/backups/`, patch only the requested fields while preserving unknown/reserved bytes, verify the read-back byte-for-byte, and automatically restore the original block on mismatch or timeout.
+- **Guarded SysEx persistence:** High-level `global-set`, `project-pad`, and `project-strip` commands read the live block first, persist a timestamped raw backup under `~/Library/Application Support/PadCoach/backups/`, patch only the requested fields while preserving unknown/reserved bytes, verify the read-back byte-for-byte, and automatically restore the original block on mismatch or timeout. If the device does not confirm the restore, the error says so and names the backup.
 - **openDAW compatibility & Note-view calibration:** In Note, Chord, Step Seq, and Custom modes, pad notes, velocities, aftertouch, and custom CCs continue flowing to `APC64 Notes` / `APC64 Custom` for openDAW while the proxy retains DAW-port telemetry and control. Running `calibrate start` (two corner taps, or ten for in-key scale layouts) maps incoming `Notes`-port MIDI back onto physical pads on the HUD in Note view, alongside live chord detection.
 - **HUD mirror of device lights:** the HUD shows only lights it knows the device displays. In Session view these are the LEDs the app lit, repainted whenever the device returns to Session (it wipes host LEDs on every view change). In Custom view they are the loaded project's rest and pressed colours from slot 0, with presses mapped exactly by note and channel. Note, Chord and Step Seq pads are device-drawn and never reported, so they are not mirrored. Palette colours approximate the hardware; lit state, brightness, pulse and blink are exact.
 - **Firmware limits:** Step Sequencer patterns/saved steps, Note/Chord scale/root/octave settings, and device-owned pad LEDs outside Session view are not exposed over any documented MIDI or SysEx block on the APC64.

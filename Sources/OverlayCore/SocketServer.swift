@@ -1,40 +1,46 @@
 import Foundation
 
+/// One `watch` client. Lines are queued and written on the client's own queue, so a client that
+/// stops reading never blocks the caller (the main actor); it is dropped once its backlog is full.
 public final class SocketStreamClient: @unchecked Sendable {
     public let id = UUID()
-    private let fd: Int32
-    private let lock = NSLock()
-    private var closed = false
     public let maxEvents: Int?
+
+    private let fd: Int32
+    private let maxPendingBytes: Int
+    private let queue = DispatchQueue(label: "padcoach.stream-client")
+    private let lock = NSLock()
+    /// Guarded by `lock`. `accepting` ends with the stream; `descriptorOpen` ends with the fd.
+    private var accepting = true
+    private var descriptorOpen = true
+    private var pendingBytes = 0
     private var sentCount = 0
 
-    public init(fd: Int32, maxEvents: Int? = nil) {
+    public init(fd: Int32, maxEvents: Int? = nil, maxPendingBytes: Int = 1 << 20) {
         self.fd = fd
         self.maxEvents = maxEvents
+        self.maxPendingBytes = maxPendingBytes
     }
 
-    /// Sends one NDJSON line. Returns false if the client disconnected or reached maxEvents.
+    /// Queues one NDJSON line. Returns false once the client disconnected, fell too far behind
+    /// or reached `maxEvents`.
     public func sendLine(_ line: String) -> Bool {
+        let payload = Array((line + "\n").utf8)
         lock.lock()
         defer { lock.unlock() }
-        guard !closed else { return false }
-
-        let payload = Array((line + "\n").utf8)
-        var sent = 0
-        while sent < payload.count {
-            let written = payload.withUnsafeBytes { raw -> Int in
-                write(fd, raw.baseAddress!.advanced(by: sent), payload.count - sent)
-            }
-            if written <= 0 {
-                closeLocked()
-                return false
-            }
-            sent += written
+        guard accepting else { return false }
+        guard pendingBytes + payload.count <= maxPendingBytes else {
+            abortLocked()
+            return false
         }
+        pendingBytes += payload.count
+        queue.async { self.deliver(payload) }
 
         sentCount += 1
         if let maxEvents, sentCount >= maxEvents {
-            closeLocked()
+            // Close only after the queued lines are written.
+            accepting = false
+            queue.async { self.closeDescriptor() }
             return false
         }
         return true
@@ -43,19 +49,70 @@ public final class SocketStreamClient: @unchecked Sendable {
     public func close() {
         lock.lock()
         defer { lock.unlock() }
-        closeLocked()
+        abortLocked()
     }
 
-    private func closeLocked() {
-        guard !closed else { return }
-        closed = true
+    /// Unblocks a pending write and closes the descriptor behind it on the client's queue.
+    private func abortLocked() {
+        accepting = false
+        guard descriptorOpen else { return }
+        shutdown(fd, SHUT_RDWR)
+        queue.async { self.closeDescriptor() }
+    }
+
+    private func deliver(_ payload: [UInt8]) {
+        let delivered = SocketIO.writeAll(payload, to: fd)
+        lock.lock()
+        defer { lock.unlock() }
+        pendingBytes -= payload.count
+        if !delivered { abortLocked() }
+    }
+
+    private func closeDescriptor() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard descriptorOpen else { return }
+        descriptorOpen = false
         Darwin.close(fd)
+    }
+}
+
+enum SocketIO {
+    static func writeAll(_ payload: [UInt8], to fd: Int32) -> Bool {
+        var sent = 0
+        while sent < payload.count {
+            let written = payload.withUnsafeBytes { raw in
+                write(fd, raw.baseAddress!.advanced(by: sent), payload.count - sent)
+            }
+            if written < 0, errno == EINTR { continue }
+            guard written > 0 else { return false }
+            sent += written
+        }
+        return true
+    }
+
+    /// Calls `body` (connect or bind) with the socket address for `path`.
+    static func withAddress(_ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        path.withCString { p in
+            withUnsafeMutableBytes(of: &address.sun_path) {
+                $0.copyBytes(from: UnsafeRawBufferPointer(start: p, count: min(path.utf8.count + 1, $0.count)))
+            }
+        }
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                body($0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
     }
 }
 
 public enum SocketReply {
     case once(Response)
-    case stream(initialLines: [String], maxEvents: Int?, attach: @MainActor @Sendable (SocketStreamClient) -> Void)
+    /// `attach` runs on the main actor: it sends any backfill and subscribes the client in one
+    /// step, so no event can fall between the two.
+    case stream(maxEvents: Int?, attach: @MainActor @Sendable (SocketStreamClient) -> Void)
 }
 
 public final class SocketServer {
@@ -68,64 +125,42 @@ public final class SocketServer {
         self.handler = handler
     }
 
-    public func start() {
-        signal(SIGPIPE, SIG_IGN)
-        recoverStaleSocket()
-        fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return }
+    /// Whether a running instance answers on the socket at `path`.
+    public static func isLive(at path: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: path.path) else { return false }
+        let probe = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard probe >= 0 else { return false }
+        defer { close(probe) }
+        return SocketIO.withAddress(path.path) { connect(probe, $0, $1) } == 0
+    }
 
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        path.path.withCString { p in
-            withUnsafeMutableBytes(of: &address.sun_path) {
-                $0.copyBytes(from: UnsafeRawBufferPointer(start: p, count: min(path.path.utf8.count + 1, $0.count)))
-            }
-        }
-        let result = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        guard result == 0 else {
-            close(fd)
-            fd = -1
-            return
+    /// Starts listening. Returns false, leaving the socket alone, when another instance owns it.
+    @discardableResult
+    public func start() -> Bool {
+        signal(SIGPIPE, SIG_IGN)
+        guard !Self.isLive(at: path) else { return false }
+        try? FileManager.default.removeItem(at: path)
+        let listener = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard listener >= 0 else { return false }
+        guard SocketIO.withAddress(path.path, { bind(listener, $0, $1) }) == 0 else {
+            close(listener)
+            return false
         }
         chmod(path.path, 0o600)
-        listen(fd, 16)
+        listen(listener, 16)
+        fd = listener
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             self?.loop()
         }
+        return true
     }
 
+    /// Stops listening and removes the socket, if this server is the one that created it.
     public func stop() {
-        if fd >= 0 {
-            close(fd)
-            fd = -1
-        }
+        guard fd >= 0 else { return }
+        close(fd)
+        fd = -1
         try? FileManager.default.removeItem(at: path)
-    }
-
-    private func recoverStaleSocket() {
-        guard FileManager.default.fileExists(atPath: path.path) else { return }
-        let probe = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard probe >= 0 else { return }
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        path.path.withCString { p in
-            withUnsafeMutableBytes(of: &address.sun_path) {
-                $0.copyBytes(from: UnsafeRawBufferPointer(start: p, count: min(path.path.utf8.count + 1, $0.count)))
-            }
-        }
-        let result = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                connect(probe, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        close(probe)
-        if result != 0 {
-            try? FileManager.default.removeItem(at: path)
-        }
     }
 
     private func loop() {
@@ -152,31 +187,15 @@ public final class SocketServer {
 
         let line = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
-            let reply = await handler(line)
-            switch reply {
+            switch await handler(line) {
             case .once(let response):
-                let payload = Array((response.text() + "\n").utf8)
-                var sent = 0
-                while sent < payload.count {
-                    let written = payload.withUnsafeBytes { raw -> Int in
-                        write(client, raw.baseAddress!.advanced(by: sent), payload.count - sent)
-                    }
-                    if written <= 0 { break }
-                    sent += written
-                }
+                // A client that never reads its reply must not hold this thread forever.
+                var sendTimeout = timeval(tv_sec: 5, tv_usec: 0)
+                setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, socklen_t(MemoryLayout<timeval>.size))
+                _ = SocketIO.writeAll(Array((response.text() + "\n").utf8), to: client)
                 close(client)
-            case .stream(let initialLines, let maxEvents, let attach):
-                let streamClient = SocketStreamClient(fd: client, maxEvents: maxEvents)
-                var alive = true
-                for line in initialLines {
-                    if !streamClient.sendLine(line) {
-                        alive = false
-                        break
-                    }
-                }
-                if alive {
-                    await attach(streamClient)
-                }
+            case .stream(let maxEvents, let attach):
+                await attach(SocketStreamClient(fd: client, maxEvents: maxEvents))
             }
         }
     }

@@ -18,7 +18,7 @@ struct CLI {
             print("padcoach \(AppVersion.current)")
             exit(0)
         }
-        let path = RuntimePaths.directory().appendingPathComponent("control.sock").path
+        let path = RuntimePaths.controlSocket.path
         guard FileManager.default.fileExists(atPath: path) else {
             fputs("error: overlay is not running\n", stderr)
             exit(2)
@@ -56,16 +56,9 @@ struct CLI {
 
         let isStreaming = arguments.first == "watch"
         if isStreaming {
-            var chunk = [UInt8](repeating: 0, count: 4096)
-            while true {
-                let count = read(fd, &chunk, chunk.count)
-                if count <= 0 { break }
-                let str = String(decoding: chunk[..<count], as: UTF8.self)
-                fputs(str, stdout)
-                fflush(stdout)
-            }
+            let status = relayStream(from: fd, to: stdout)
             close(fd)
-            return
+            exit(status)
         }
 
         var responseBytes: [UInt8] = []
@@ -82,6 +75,25 @@ struct CLI {
         if response.hasPrefix("error:") {
             exit(2)
         }
+    }
+
+    /// Copies `watch` output through byte for byte, so characters split across reads stay
+    /// intact. Returns the exit code: 2 when the reply is an error instead of events.
+    static func relayStream(from fd: Int32, to output: UnsafeMutablePointer<FILE>) -> Int32 {
+        let errorPrefix = Array("error:".utf8)
+        var head: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let count = read(fd, &chunk, chunk.count)
+            if count < 0, errno == EINTR { continue }
+            if count <= 0 { break }
+            if head.count < errorPrefix.count {
+                head.append(contentsOf: chunk[..<min(count, errorPrefix.count - head.count)])
+            }
+            fwrite(chunk, 1, count, output)
+            fflush(output)
+        }
+        return head == errorPrefix ? 2 : 0
     }
 
     static func printUsage() {

@@ -78,6 +78,8 @@ public struct APC64Identity: Codable, Equatable {
 }
 
 public struct APC64GlobalSettings: Codable, Equatable {
+    public static let byteCount = 56
+
     public var rawBytes: [UInt8]
 
     public init(rawBytes: [UInt8]) {
@@ -266,8 +268,11 @@ public struct APC64ProjectStrip: Equatable {
 }
 
 public struct APC64Project: Equatable {
+    /// 64 pads × 12 bytes + 8 strips × 14 bytes.
+    public static let byteCount = 880
+
     public let slot: UInt8
-    public var rawBytes: [UInt8] // 880 bytes: 64*12 pads + 8*14 strips
+    public var rawBytes: [UInt8]
 
     public init(slot: UInt8, rawBytes: [UInt8]) {
         self.slot = slot

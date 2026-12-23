@@ -129,6 +129,9 @@ public struct SequenceStep: Codable, Identifiable, Equatable {
 
         let trimmedText = text?.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedColor = color?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let trimmedColor, !trimmedColor.isEmpty, catalog.rgb(forColor: trimmedColor) == nil {
+            return .failure(CmdError("invalid color: \(trimmedColor)"))
+        }
         let trimmedOled = oled?.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedExpect = expect?.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -197,15 +200,37 @@ public struct TutorSequence: Equatable {
         !steps.isEmpty && steps.allSatisfy(\.completed)
     }
 
-    public mutating func renumber() {
+    /// Appends a step. When the current step is already done, the new one becomes current.
+    public mutating func append(_ step: SequenceStep) {
+        steps.append(step)
+        settle()
+    }
+
+    /// Removes a step while the user stays on the step they were on.
+    public mutating func remove(at index: Int) {
+        steps.remove(at: index)
+        if index < currentIndex { currentIndex -= 1 }
+        settle()
+    }
+
+    /// Goes to a step: everything before it counts as done, it and everything after as to do.
+    public mutating func jump(to index: Int) {
+        for i in steps.indices {
+            steps[i].completed = i < index
+            if i >= index { steps[i].observed = false }
+        }
+        currentIndex = index
+    }
+
+    /// Renumbers the steps and moves off a completed current step to the next one to do.
+    private mutating func settle() {
         for i in steps.indices {
             steps[i].index = i + 1
         }
-        if steps.isEmpty {
-            currentIndex = 0
-        } else {
-            currentIndex = min(max(0, currentIndex), steps.count - 1)
-        }
+        currentIndex = steps.isEmpty ? 0 : min(currentIndex, steps.count - 1)
+        guard currentStep?.completed == true else { return }
+        let next = steps.indices.first { $0 > currentIndex && !steps[$0].completed }
+        currentIndex = next ?? steps.firstIndex { !$0.completed } ?? currentIndex
     }
 
     public func jsonObject() -> [String: Any] {
@@ -220,9 +245,10 @@ public struct TutorSequence: Equatable {
     }
 }
 
-/// HUD colours for a step's expected-colour hint: friendly names or `#RRGGBB`.
+/// HUD colours for a step's expected-colour hint: friendly names, `#RRGGBB`, and any other
+/// name or palette index the device knows.
 public enum ExpectedColorPalette {
-    public static func resolve(_ raw: String) -> (color: Color, label: String) {
+    public static func resolve(_ raw: String, catalog: DeviceCatalog) -> (color: Color, label: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = trimmed.lowercased()
         switch lower {
@@ -241,7 +267,11 @@ public enum ExpectedColorPalette {
             if let hexColor = parseHexColor(lower) {
                 return (hexColor, trimmed.uppercased())
             }
-            return (Color(red: 1.0, green: 0.84, blue: 0.08), trimmed)
+            guard let rgb = catalog.rgb(forColor: trimmed), rgb.count == 3 else {
+                return (Color(red: 1.0, green: 0.84, blue: 0.08), trimmed)
+            }
+            let color = Color(red: Double(rgb[0]) / 255, green: Double(rgb[1]) / 255, blue: Double(rgb[2]) / 255)
+            return (color, Int(trimmed) == nil ? lower.capitalized : trimmed)
         }
     }
 

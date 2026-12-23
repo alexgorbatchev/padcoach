@@ -442,19 +442,19 @@ final class PadCoachTests: XCTestCase {
         hwProject[11] = 0x77 // reserved pad byte b11 that MUST survive patchPad
         hwProject[20] = 0x33 // untouched pad 1 byte
         var corruptAfterWrite = false
-        var sawWriteSinceArm = false
+        var writesSinceArm = 0
 
         mock.onSysExSent = { bytes in
             guard bytes.count >= 8 else { return }
             let cmd = bytes[4]
             if cmd == 0x17 { // Global Read Request
-                let replyBytes = (corruptAfterWrite && sawWriteSinceArm) ? [UInt8](repeating: 0x01, count: 56) : hwGlobal
+                let replyBytes = (corruptAfterWrite && writesSinceArm == 1) ? [UInt8](repeating: 0x01, count: 56) : hwGlobal
                 let reply = APC64GlobalSettings(rawBytes: replyBytes)
                 Task { @MainActor in
                     model.ingest(MIDIIncoming(source: "APC64 DAW", isDAWPort: true, message: .globalSettingsReply(reply)))
                 }
             } else if cmd == 0x18 { // Global Write
-                if corruptAfterWrite { sawWriteSinceArm = true }
+                if corruptAfterWrite { writesSinceArm += 1 }
                 if case .globalSettingsReply(let written) = APC64Protocol.decodeSysEx(bytes) {
                     hwGlobal = written.rawBytes
                 }
@@ -508,7 +508,6 @@ final class PadCoachTests: XCTestCase {
         // 5. Verification mismatch triggers automatic rollback to pre-write global state
         let preRollback = hwGlobal
         corruptAfterWrite = true
-        sawWriteSinceArm = false
         let failResp = await model.handleAsync("global-set led-level=100")
         XCTAssertTrue(failResp.text().contains("rolled back"), "Expected rollback error, got \(failResp.text())")
         XCTAssertEqual(hwGlobal, preRollback, "Rollback must restore exact pre-write bytes")

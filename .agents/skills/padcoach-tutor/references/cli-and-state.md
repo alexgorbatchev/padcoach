@@ -25,14 +25,14 @@ Key top-level fields returned by `padcoach state` (alias `status`). With the Lau
 | `connected` | `bool` | At least one MIDI port of the active device detected |
 | `ownership` | `"daw-host" \| "passive" \| "standalone" \| "offline"`, plus `"programmer"` on the Launchpad | Current proxy ownership state; `standalone` means the APC64's Device Mode blocks host control until it is switched to Ableton Live |
 | `dawModeActive` | `bool` | Whether DAW host SysEx mode is claimed |
-| `currentMode` | `"session" \| "overview" \| "note" \| "chord" \| "drum" \| "step-seq" \| "project" \| "custom" \| "unknown"` | Last mode reported by hardware (`0x19`) or set via `mode` |
+| `currentMode` | `"session" \| "overview" \| "note" \| "chord" \| "note-config" \| "drum" \| "step-seq" \| "step-seq-config" \| "project" \| "custom" \| "global" \| "unknown"` | Last mode reported by hardware (`0x19`) or set via `mode`; `unknown` after unplugging. The `-config` views and `global` are only reported, never settable |
 | `page` | `int` (Launchpad only) | Page of the current Launchpad layout (Custom 0–7, Sequencer views 0–3); `currentMode` holds the layout name, e.g. `note`, `sequencer`, `programmer` |
 | `shiftHeld` | `bool` | Live physical Shift state |
 | `heldControls` | `[string]` | Currently held DAW controls plus calibrated Note-mode pads |
 | `heldNotes` | `[int]` | Currently held MIDI note numbers (`0..127`) |
 | `currentChord` | `{symbol, root, bass, quality, notes}` (optional) | Live recognized chord when >= 2 pitch classes are held |
-| `chordTrail` | `[string]` | Most recent recognized chord symbols (newest first, up to 16) |
-| `noteCalibration` | `{bottomLeftNote, bottomLeftName, topRightNote, topRightName, colStep, rowStep, layoutGuess, assumed}` (optional) | Active Note-view pad mapping persisted across launches |
+| `chordTrail` | `[string]` | Most recent recognized chord symbols (newest first, up to 6) |
+| `noteCalibration` | `{bottomLeftNote, bottomLeftName, topRightNote, topRightName, colStep, rowStep, layoutGuess, assumed}` (optional) | The active device's Note-view pad mapping, saved per device across launches |
 | `stripValues` | `{"1".."8": 0.0..1.0}` | Normalized 14-bit touch-strip positions |
 | `oledLines` | `{"0": string, "1": string, "2": string}` | Last host-written OLED text rows |
 | `deviceLights` | `{"<control-id>": {rgb: "#RRGGBB", behavior, source}}` (optional) | Lights mirrored on the HUD: `source` is `host` (your `led` commands, Session view, daw-host only) or `project` (slot 0 colours, Custom view); `behavior` uses the `led` codes |
@@ -67,7 +67,7 @@ Key top-level fields returned by `padcoach state` (alias `status`). With the Lau
 
 ## Guarded SysEx editing keys and flags
 
-All guarded commands return the verified decoded object plus `backupPath` and `"verified": true`, or `error:` after rolling back.
+All guarded commands return the verified decoded object plus `backupPath` and `"verified": true`, or `error:`, which says whether the original settings were rolled back or the rollback is not confirmed. A block of unexpected size is never written.
 
 - **`global-set <key=value> ...`:**
   - `mode` / `device-mode`: `ableton` (`ableton-live`, `0`) | `standalone` (`1`)
