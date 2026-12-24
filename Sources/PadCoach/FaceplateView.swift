@@ -470,7 +470,7 @@ struct FaceplateView: View {
                 Text(currentStep?.instruction ?? model.target.instruction)
                     .font(AppFonts.font(size: 13.5, weight: .bold))
                     .foregroundStyle(isTargeted ? accentYellow : .white)
-                    .lineLimit(3)
+                    .lineLimit(5)
                     .minimumScaleFactor(0.82)
                     .fixedSize(horizontal: false, vertical: true)
 
