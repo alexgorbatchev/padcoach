@@ -104,38 +104,27 @@ final class GlossarySceneTests: XCTestCase {
                 return model
             },
             "press-check": pressCheck(),
+            // Everything the HUD mirrors from a controller at once, with the manual open.
             "lights": hud {
-                let model = self.apc64(.session)
+                let model = try self.withManual()
+                self.run(model, "manual show 2")
                 for (index, color) in Self.rowColors.enumerated() {
                     self.run(model, "led pad:-1,\(index + 1) \(color)")
                     self.run(model, "led pad:-2,\(index + 1) \(color) \(min(index, 6))")
                 }
                 self.run(model, "led track:2 yellow")
-                return model
-            },
-            "moving-lights": movingLights(),
-            "strips": hud {
-                let model = self.apc64(.session)
                 self.run(model, "strip-led 1 1 cyan 11800")
                 self.run(model, "strip-led 2 1 green 6200")
                 self.run(model, "strip-led 5 3 magenta 13200")
                 self.run(model, "strip-led 6 3 orange 4200")
-                return model
-            },
-            "display": hud {
-                let model = self.apc64(.session)
                 self.run(model, #"oled 0 "STEP 2 OF 3""#)
                 self.run(model, #"oled 1 "HOLD SHIFT""#)
                 self.run(model, #"oled 2 "QUANTIZE""#)
                 return model
             },
+            "moving-lights": movingLights(),
             "finished": hud { self.finishedDrill() },
             "diagnostics": hud(showDiagnostics: true) { self.playingChord() },
-            "manual-open": hud {
-                let model = try self.withManual()
-                self.run(model, "manual show 2")
-                return model
-            },
             "calibration": hud {
                 let model = self.apc64(.note)
                 self.run(model, "calibrate start")
@@ -201,9 +190,10 @@ final class GlossarySceneTests: XCTestCase {
     }
 
     private func drill() -> OverlayModel {
+        // The lit row stays clear of the badges beside Quantize and Shift.
         let model = apc64(.session)
         run(model, "strip-led 1 1 cyan 11800")
-        for (index, color) in Self.rowColors.enumerated() { run(model, "led pad:-1,\(index + 1) \(color)") }
+        for (index, color) in Self.rowColors.enumerated() { run(model, "led pad:-4,\(index + 1) \(color)") }
         run(model, #"seq start "Step Seq Beat""#)
         run(model, #"seq add step-seq --text "Press Step Seq" --oled "STEP SEQ""#)
         run(model, #"seq add quantize --hold shift --color green --text "Hold Shift and press Quantize" --oled "RECORD QUANT" --expect "Quantize menu opens on display""#)

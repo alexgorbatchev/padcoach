@@ -1,0 +1,177 @@
+{
+  "C01": {
+    "Sources/PadCoach/FaceplateView.swift#private func activeHighlight(": "994c256b1472"
+  },
+  "C02": {
+    "Sources/PadCoach/FaceplateView.swift#private func holdHighlight(": "6a4e81063f8b"
+  },
+  "C03": {
+    "Sources/PadCoach/FaceplateView.swift#private func activeHighlight(": "994c256b1472",
+    "Sources/PadCoach/FaceplateView.swift#private func holdHighlight(": "6a4e81063f8b"
+  },
+  "C04": {
+    "Sources/PadCoach/FaceplateView.swift#private func activeHighlight(": "994c256b1472",
+    "Sources/OverlayCore/TutorSequence.swift#public enum ExpectedColorPalette {": "f9e09ac0e0f2"
+  },
+  "C05": {
+    "Sources/PadCoach/FaceplateView.swift#private func acknowledgedHighlight(": "9aff5e0392c3",
+    "Sources/PadCoach/OverlayModel.swift#private func acknowledge(": "8a10b981faa4"
+  },
+  "G01": {
+    "Sources/PadCoach/OverlayModel.swift#private func showCalibrationStep(": "6ea5d3f197cf",
+    "Sources/PadCoach/OverlayModel.swift#private func handleIncomingNoteOnForCalibrationAndPads(": "31d8d9bcf7f6"
+  },
+  "G02": {
+    "Sources/PadCoach/OverlayModel.swift#private func showStandaloneGuide()": "cfe0ba42f18e",
+    "Sources/PadCoach/OverlayModel.swift#static let standaloneGuideInstruction": "7cc7cd8d70de",
+    "Sources/PadCoach/OverlayModel.swift#private func applyDeviceModeSetting(": "e644c6ec4774"
+  },
+  "H01": {
+    "Sources/PadCoach/FaceplateView.swift#HStack(alignment: .center, spacing: 12) {": "3b33b6ea0613",
+    "Sources/PadCoach/AppDelegate.swift#func applicationDidFinishLaunching(": "69fd49efb3db"
+  },
+  "H02": {
+    "Sources/PadCoach/FaceplateView.swift#} else if let nsImage = FaceplateAssets.faceplateImage {": "c144e07901e9",
+    "Sources/APC64Kit/FaceplateLayout.swift": "4b13a42b418b"
+  },
+  "H03": {
+    "Sources/LaunchpadKit/LaunchpadFaceplateArt.swift": "7c824efa6d7a",
+    "Sources/LaunchpadKit/LaunchpadFaceplate.swift": "975ec990fd07"
+  },
+  "H04": {
+    "Sources/PadCoach/FaceplateView.swift#private var sidebar: some View {": "5f8726168331"
+  },
+  "H05": {
+    "Sources/PadCoach/FaceplateView.swift#Text(activeControl?.displayName ?? \"IDLE\")": "05c7c29e6e7d",
+    "Sources/PadCoach/FaceplateView.swift#Text(currentStep?.instruction ?? model.target.instruction)": "51a8e220bed6",
+    "Sources/PadCoach/FaceplateView.swift#private var statusColor: Color {": "079c5d512a73"
+  },
+  "L01": {
+    "Sources/PadCoach/FaceplateView.swift#private func lightsView(": "2853abfe3690",
+    "Sources/PadCoach/FaceplateView.swift#static func dimmed(": "c35796f77605",
+    "Sources/OverlayCore/DeviceMirror.swift#public var level: Double {": "42da25ff3d5a"
+  },
+  "L02": {
+    "Sources/PadCoach/FaceplateView.swift#private func lightsView(": "2853abfe3690",
+    "Sources/PadCoach/FaceplateView.swift#static func intensity(": "b3c0a4d5abf3",
+    "Sources/OverlayCore/DeviceMirror.swift#public var animation: Animation {": "a4a1d010e3fa"
+  },
+  "L03": {
+    "Sources/PadCoach/FaceplateView.swift#ForEach(Array(model.allHeldControlsForHUD)": "1fafcc02194a"
+  },
+  "L04": {
+    "Sources/PadCoach/FaceplateView.swift#if let modeID = model.hudDeviceInfo.modeControlID,": "d28e1c834041"
+  },
+  "L05": {
+    "Sources/PadCoach/FaceplateView.swift#ForEach(1...8, id: \\.self) { stripIndex in": "10af840b9b11",
+    "Sources/PadCoach/FaceplateView.swift#private func stripDotColor(": "010e3f4e9b02",
+    "Sources/PadCoach/FaceplateView.swift#private func isStripDotLit(": "35c2d0f1f479"
+  },
+  "L06": {
+    "Sources/PadCoach/FaceplateView.swift#ForEach(1...8, id: \\.self) { stripIndex in": "10af840b9b11",
+    "Sources/PadCoach/FaceplateView.swift#private func stripDotColor(": "010e3f4e9b02",
+    "Sources/PadCoach/FaceplateView.swift#private func isStripDotLit(": "35c2d0f1f479"
+  },
+  "L07": {
+    "Sources/PadCoach/FaceplateView.swift#if isAPC64, let oledControl": "a28430774bdb",
+    "Sources/PadCoach/FaceplateView.swift#private var oledDisplayPreviewLines": "7c74964c51ba"
+  },
+  "M01": {
+    "Sources/OverlayCore/ManualPages.swift#public struct ManualPageView: View {": "ae612b3441e8",
+    "Sources/OverlayCore/ManualPages.swift#public static func panelSize(": "2e012b0a8286",
+    "Sources/OverlayCore/ManualPages.swift#public static func defaultFrame(": "f3f2a4034531"
+  },
+  "M02": {
+    "Sources/OverlayCore/ManualPages.swift#public struct ManualPageView: View {": "ae612b3441e8"
+  },
+  "M03": {
+    "Sources/OverlayCore/ManualPages.swift#public func render(page number: Int": "a8955d8cf030"
+  },
+  "P01": {
+    "Sources/OverlayCore/ScreenPointer.swift#private func targetShape(": "792495238e4f"
+  },
+  "P02": {
+    "Sources/OverlayCore/ScreenPointer.swift#private func targetShape(": "792495238e4f"
+  },
+  "P03": {
+    "Sources/OverlayCore/ScreenPointer.swift#public struct ArrowShape: Shape {": "83f741a2d267",
+    "Sources/OverlayCore/ScreenPointer.swift#public struct PointerLayout: Equatable {": "dbbc9645ae11"
+  },
+  "P04": {
+    "Sources/OverlayCore/ScreenPointer.swift#private func labelView(": "df76acdf4c0c",
+    "Sources/OverlayCore/ScreenPointer.swift#public static func labelSize(": "05981160300c",
+    "Sources/OverlayCore/ScreenPointer.swift#public static let labelMaxWidth": "3777f0906815"
+  },
+  "P05": {
+    "Sources/OverlayCore/ScreenPointer.swift#public static func labelText(": "2bd097f8081f",
+    "Sources/OverlayCore/ScreenPointer.swift#private func labelView(": "df76acdf4c0c"
+  },
+  "S01": {
+    "Sources/PadCoach/FaceplateView.swift#Text(seq.isFinished ? \"DONE": "b558cd8c0a06"
+  },
+  "S02": {
+    "Sources/PadCoach/FaceplateView.swift#Text(\"NEXT CONTROL\")": "780849851f3c",
+    "Sources/PadCoach/FaceplateView.swift#Text(activeControl?.displayName ?? \"IDLE\")": "05c7c29e6e7d"
+  },
+  "S03": {
+    "Sources/PadCoach/FaceplateView.swift#Image(systemName: model.manualView == nil ? \"book.closed\"": "11395b6ff597"
+  },
+  "S04": {
+    "Sources/PadCoach/FaceplateView.swift#Image(systemName: \"xmark\")": "9e4b26b2c5ba"
+  },
+  "S05": {
+    "Sources/PadCoach/FaceplateView.swift#Text(currentStep?.instruction ?? model.target.instruction)": "51a8e220bed6"
+  },
+  "S06": {
+    "Sources/PadCoach/FaceplateView.swift#if let step = currentStep, (!step.hold.isEmpty": "346b3e22f060"
+  },
+  "S07": {
+    "Sources/PadCoach/FaceplateView.swift#step.expectedColor != nil ||": "13beb6550a90"
+  },
+  "S08": {
+    "Sources/PadCoach/FaceplateView.swift#if let seq = activeSequence, seq.steps.count > 1 {": "df807e108c84"
+  },
+  "S09": {
+    "Sources/PadCoach/FaceplateView.swift#Text(seq.isFinished ? \"DONE": "b558cd8c0a06",
+    "Sources/PadCoach/FaceplateView.swift#if let seq = activeSequence, seq.steps.count > 1 {": "df807e108c84"
+  },
+  "S10": {
+    "Sources/PadCoach/FaceplateView.swift#Image(systemName: showDiagnostics ? \"chevron.down\"": "5c2642bcbc47",
+    "Sources/PadCoach/FaceplateView.swift#Text(\"DEVICE\")": "3e8d054a7abc",
+    "Sources/PadCoach/FaceplateView.swift#Text(model.hudDeviceInfo.modeName ?? \"—\")": "9f369a842372"
+  },
+  "S11": {
+    "Sources/PadCoach/FaceplateView.swift#VStack(spacing: 4) {": "44d24f951057",
+    "Sources/PadCoach/FaceplateView.swift#private func telemetryCell(": "9892a1a78941"
+  },
+  "S12": {
+    "Sources/PadCoach/FaceplateView.swift#if model.calibrationPhase != .idle {": "83f87e9963c5",
+    "Sources/PadCoach/FaceplateView.swift#if let chord = model.currentChord {": "ebd0214b07cf",
+    "Sources/PadCoach/FaceplateView.swift#if model.activeHeldControls.contains(\"shift\") {": "e9e7a8dd2760"
+  },
+  "S13": {
+    "Sources/PadCoach/FaceplateView.swift#Text(\"LIVE EVENTS\")": "e2b3f9a09d87",
+    "Sources/PadCoach/FaceplateView.swift#ScrollView(.vertical": "db48c95b3cf0",
+    "Sources/PadCoach/FaceplateView.swift#private func sourceTint(": "050c4f0fc952"
+  },
+  "S14": {
+    "Sources/PadCoach/FaceplateView.swift#.fill(statusColor)": "f3e125da5701",
+    "Sources/PadCoach/FaceplateView.swift#Text(model.hudDeviceInfo.ownershipLabel)": "063aab514dfc",
+    "Sources/PadCoach/FaceplateView.swift#Text(resources.formattedReadout)": "a290020b1ade",
+    "Sources/PadCoach/FaceplateView.swift#private var statusColor: Color {": "079c5d512a73",
+    "Sources/OverlayCore/AppResourceMonitor.swift#public var formattedReadout: String {": "35fab2660c06"
+  },
+  "shared": {
+    "Sources/OverlayCore/AppFonts.swift": "1c2e17f3a724",
+    "Sources/OverlayCore/ControlGeometry.swift": "313538aae4eb",
+    "Sources/PadCoach/FaceplateView.swift#private let accentYellow =": "5872e0975e3e",
+    "Sources/PadCoach/FaceplateView.swift#private let holdOrange =": "e9c2d4017b08",
+    "Sources/PadCoach/FaceplateView.swift#private let liveCyan =": "686650a0c4ec",
+    "Sources/PadCoach/FaceplateView.swift#private let modeGreen =": "371e20b9a49f",
+    "Sources/PadCoach/FaceplateView.swift#private let oledPhosphor =": "f6dfdfdc5f50",
+    "Sources/PadCoach/FaceplateView.swift#private let panelBG =": "43c2f1d3bbee",
+    "Sources/PadCoach/FaceplateView.swift#private let borderSubtle =": "b170c854b531",
+    "Tests/PadCoachTests/GlossarySceneTests.swift#private func hudView(": "f01a87531e8d",
+    "Tests/PadCoachTests/GlossarySceneTests.swift#private func render(_ view": "ff70248b717d"
+  }
+}

@@ -28,8 +28,8 @@ export const entries = [
     description:
       "The floating window that stays above other apps: a picture of the controller on the left and the side panel on the right. It has no title bar, and its background lets the desktop show through.",
     adjustments: [
-      ["Size", "The width and height it opens with, and how small it can be made."],
-      ["Gap", "The space between the controller picture and the side panel."],
+      ["Proportions", "The controller takes over two thirds of the width; the side panel could get more."],
+      ["Frame", "None: the controller and panel float side by side. One shared backing could join them."],
     ],
     keywords: "overlay main window faceplate app floating heads-up display",
   },
@@ -39,8 +39,8 @@ export const entries = [
     description:
       "A drawing of the Akai APC64's top panel with every pad, button, touch strip, display and knob in place. Cues and lights are drawn on top of it.",
     adjustments: [
-      ["Contrast", "How strongly the printed labels and outlines stand out from the dark body."],
-      ["Scale", "How much of the HUD the controller takes."],
+      ["Detail", "Every printed label is drawn; secondary labels could be left out."],
+      ["Scale", "It grows with the window; it could zoom in on the controls of the current step."],
     ],
     keywords: "faceplate akai device controller image hardware surface",
   },
@@ -50,8 +50,8 @@ export const entries = [
     description:
       "The same view for the Novation Launchpad Pro [MK3]. It replaces the APC64 picture when the Launchpad is the active controller; the HUD shows one controller at a time.",
     adjustments: [
-      ["Label size", "How readable the names printed on the buttons are."],
-      ["Outline weight", "How strongly pads and buttons are separated from the body."],
+      ["Second labels", "Shift functions are printed small and dim under the main ones; they could appear only while Shift is needed."],
+      ["Unlit pads", "Drawn as empty outlines; they could have a dark fill."],
     ],
     keywords: "faceplate novation mk3 device controller image hardware surface",
   },
@@ -61,8 +61,9 @@ export const entries = [
     description:
       "The dark column beside the controller. It says what to do next at the top and shows the state of the controller at the bottom.",
     adjustments: [
-      ["Width", "How long instructions can get before they wrap."],
-      ["Opacity", "How much of the desktop shows through."],
+      ["Position", "Right of the controller; it could sit on the left or below."],
+      ["Width", "It stays the same when the window grows; it could grow too, so that instructions wrap later."],
+      ["Backing", "Almost opaque; more of the desktop could show through."],
     ],
     keywords: "sidebar right column instructions panel",
   },
@@ -72,8 +73,8 @@ export const entries = [
     description:
       "What the HUD shows with no cue and no controller connected: a plain controller picture, the IDLE chip, and OFFLINE at the bottom.",
     adjustments: [
-      ["Message", "What the side panel says while nothing is asked of the player."],
-      ["Presence", "How visible the HUD stays while it has nothing to show."],
+      ["Presence", "The full HUD stays on screen; it could shrink or fade until the next cue."],
+      ["Offline hint", "Only the word at the bottom says that no controller is connected; the panel could say how to connect one."],
     ],
     keywords: "empty offline disconnected waiting nothing start",
   },
@@ -84,8 +85,8 @@ export const entries = [
     description:
       "A glowing yellow outline around the control to press, with a yellow arrow badge beside it that points at the control.",
     adjustments: [
-      ["Outline", "The thickness, color and glow of the border."],
-      ["Arrow badge", "Its size, its distance, and which side of the control it sits on."],
+      ["Outline", "Drawn on the control's own edge, with a glow; it could sit further out and leave the edge visible."],
+      ["Arrow badge", "Close to the control and still; it could be larger, or move toward the control."],
     ],
     keywords: "target next control yellow border pointer arrow cue active",
   },
@@ -95,8 +96,8 @@ export const entries = [
     description:
       "An orange outline with a HOLD badge. It marks a control to keep down, such as Shift, while pressing another.",
     adjustments: [
-      ["Color", "How clearly holding differs from pressing."],
-      ["Badge", "The size and wording of the label beside the control."],
+      ["Badge", "It says HOLD beside the control; it could be an icon, or show how long to hold."],
+      ["Outline", "Solid, as for a press; it could be dashed, so that the two differ without color."],
     ],
     keywords: "shift modifier combo orange keep pressed",
   },
@@ -106,8 +107,8 @@ export const entries = [
     description:
       "Numbers in the badges that give the order when one step uses several controls: here hold 1, then press 2. A step with a single control has no number.",
     adjustments: [
-      ["Number size", "How readable the order is from playing distance."],
-      ["Badge width", "How much of the neighboring controls the badges cover."],
+      ["Placement", "The number shares the badge with HOLD or the arrow; it could sit on the control itself."],
+      ["When shown", "Only for steps with several controls; every step could be numbered."],
     ],
     keywords: "sequence numbered combo badge 1 2",
   },
@@ -117,8 +118,8 @@ export const entries = [
     description:
       "A press highlight filled with the color the control should light up in once it is pressed. Pads are filled strongly, buttons only lightly.",
     adjustments: [
-      ["Fill strength", "How close the preview comes to a pad that is already lit."],
-      ["Outline", "How well the yellow border separates from the fill color."],
+      ["Fill strength", "Weaker than a lit pad, so the two can be told apart; it could match the real light."],
+      ["Buttons", "Tinted much less than pads, to keep the label readable; they could be tinted as strongly."],
     ],
     keywords: "led preview tint red pad result",
   },
@@ -128,8 +129,8 @@ export const entries = [
     description:
       "A green fill and a check mark that flash for just over a second on the control that was pressed correctly, while the highlight moves to the next step.",
     adjustments: [
-      ["Duration", "How long the check stays."],
-      ["Fill strength", "How noticeable the confirmation is."],
+      ["Duration", "Just over a second; it could stay until the next press."],
+      ["Ending", "It disappears at once; it could fade out."],
     ],
     keywords: "acknowledge success correct confirmation green tick feedback",
     clip: true,
@@ -141,8 +142,8 @@ export const entries = [
     description:
       "Pads and buttons filled with the colors that are lit on the controller. They have no colored outline, because outlines are reserved for cues. The HUD shows only lights it knows are on.",
     adjustments: [
-      ["Dim levels", "How dark the weaker light levels get, as on the left of the upper row."],
-      ["Button fill", "How strong the color is behind a button's printed label."],
+      ["Dimmest lights", "Kept clearly visible, as at the left of the upper row; they could be as dark as on the controller."],
+      ["Buttons", "Filled faintly behind the printed label; they could be as strong as pads."],
     ],
     keywords: "led pads colors session custom mirror rgb",
   },
@@ -152,8 +153,8 @@ export const entries = [
     description:
       "Mirrored lights that follow the controller's own animation: the lower row pulses smoothly, the upper row blinks on and off.",
     adjustments: [
-      ["Speed", "The tempo assumed for the animation, 120 beats per minute."],
-      ["Pulse depth", "How dark a pulsing light gets at its lowest point."],
+      ["Tempo", "Always 120 beats per minute; it could follow the tempo of the music."],
+      ["Pulse depth", "A pulsing light never goes fully dark; it could."],
     ],
     keywords: "led pulse blink flash animation breathing",
     clip: true,
@@ -164,8 +165,8 @@ export const entries = [
     description:
       "A cyan fill on everything the player is holding down right now. Notes played in Note view appear on their pads once the note layout has been calibrated.",
     adjustments: [
-      ["Color", "How well held pads stand apart from lights and cues."],
-      ["Fill strength", "How much of the pad or its label shows through."],
+      ["Fill", "It covers the light below only partly; it could replace it."],
+      ["Velocity", "Every held pad looks the same; harder hits could be brighter."],
     ],
     keywords: "pressed live notes chord cyan blue pads down",
   },
@@ -174,8 +175,8 @@ export const entries = [
     name: "Active view",
     description: "A green fill on the button of the view the controller is in, such as Session or Note.",
     adjustments: [
-      ["Color", "How the current view differs from cues and held controls."],
-      ["Fill strength", "How readable the button's label stays."],
+      ["Marking", "A fill, because outlines are kept for cues; it could be a dot beside the button."],
+      ["During a cue", "Hidden while the same button is part of a cue; both could show."],
     ],
     keywords: "mode session note chord custom current green",
   },
@@ -185,8 +186,8 @@ export const entries = [
     description:
       "A colored bar inside a touch strip that rises from the bottom to its current value, with the small lights beside the strip lit to the same height.",
     adjustments: [
-      ["Bar opacity", "How strong the level looks next to the lights."],
-      ["Dot glow", "How bright the small lights beside the strip appear."],
+      ["Bar", "Faint, so that the lights beside it lead; it could be solid."],
+      ["Value", "Not written anywhere; the number could appear beside the strip."],
     ],
     keywords: "touch fader slider meter leds bar",
   },
@@ -196,8 +197,8 @@ export const entries = [
     description:
       "The same reading for a strip with its zero in the middle, such as pan. The bar and lights grow up or down from the center.",
     adjustments: [
-      ["Center mark", "How clearly the zero position can be seen."],
-      ["Bar opacity", "How strong the level looks next to the lights."],
+      ["Zero", "Marked only by the middle light; it could have a line across the strip."],
+      ["Direction", "Both directions look the same; each could have its own color."],
     ],
     keywords: "bipolar pan touch fader middle",
   },
@@ -207,8 +208,8 @@ export const entries = [
     description:
       "Up to three lines of text in the APC64's small display. During a drill it previews what the display should show after the step.",
     adjustments: [
-      ["Text size", "How readable the lines are at the size of the picture."],
-      ["Text color", "How closely it resembles the real display."],
+      ["Size", "It fits the drawn display and is very small; it could open enlarged beside it."],
+      ["Alignment", "Lines are centered; they could start at the left."],
     ],
     keywords: "oled screen readout lcd",
   },
@@ -218,8 +219,8 @@ export const entries = [
     name: "Step counter",
     description: "The current step and the number of steps, in yellow at the top of the side panel. A single cue counts as step 1 of 1.",
     adjustments: [
-      ["Size", "How easily progress is read at a glance."],
-      ["Wording", "How the position in the drill is expressed."],
+      ["Form", "A number; it could be a progress bar or one dot per step."],
+      ["Size", "Smaller than the instruction; it could lead the panel."],
     ],
     keywords: "progress step 2/3 drill sequence",
   },
@@ -229,8 +230,8 @@ export const entries = [
     description:
       "NEXT CONTROL and a gray IDLE chip at the top of the side panel while nothing is asked of the player. The step counter takes its place as soon as a cue or drill starts.",
     adjustments: [
-      ["Wording", "What the heading and chip say between cues."],
-      ["Emphasis", "How much the idle state stands out."],
+      ["Contents", "A heading and a chip that both say there is no cue; one could go."],
+      ["Last result", "Nothing recalls the last cue; it could name it."],
     ],
     keywords: "target next control chip label empty header",
   },
@@ -240,8 +241,8 @@ export const entries = [
     description:
       "The book icon that opens and closes the manual viewer. It is yellow with a filled book while the manual is open, and gray otherwise.",
     adjustments: [
-      ["Size", "How easy it is to hit."],
-      ["Open color", "How clearly it shows that the manual is open."],
+      ["Size", "A small icon; it could be larger or carry a label."],
+      ["Position", "Beside the quit button; it could move away from it, to avoid wrong clicks."],
     ],
     keywords: "book user guide icon toggle help",
   },
@@ -250,8 +251,8 @@ export const entries = [
     name: "Quit button",
     description: "The ✕ in the top right corner. It closes the whole app, not only the current drill.",
     adjustments: [
-      ["Size", "How easy it is to hit, or to avoid."],
-      ["Emphasis", "How clearly it says that it quits the app."],
+      ["Confirmation", "One click quits the app; it could ask first, or only hide the HUD."],
+      ["Size", "As small as the manual button; it could be larger."],
     ],
     keywords: "close exit x cross",
   },
@@ -261,8 +262,8 @@ export const entries = [
     description:
       "The largest text in the side panel: what to do now. It is yellow while a control is highlighted and white otherwise.",
     adjustments: [
-      ["Text size", "How far away it can be read, and how soon it wraps."],
-      ["Line limit", "How much text fits before it is cut off."],
+      ["Text size", "Sized for reading at the screen; it could be larger for reading from the controller."],
+      ["Long text", "Cut off after a few lines; it could scroll instead."],
     ],
     keywords: "headline prompt message title text cue",
   },
@@ -272,8 +273,8 @@ export const entries = [
     description:
       "Small orange and yellow labels that spell out a combination, in the same colors and numbers as the badges on the controller. They appear when a step uses more than one control.",
     adjustments: [
-      ["Text size", "How readable the control names are."],
-      ["Colors", "How the chips match the hold and press highlights."],
+      ["Layout", "In one row in pressing order; each control could have its own line."],
+      ["Repetition", "It repeats what the controller picture shows; it could be left out."],
     ],
     keywords: "hold shift plus tags pills combination",
   },
@@ -283,8 +284,8 @@ export const entries = [
     description:
       "A framed box that says what should happen after the step: the light's color, the text on the display, and a short note.",
     adjustments: [
-      ["Text size", "How much the box competes with the instruction."],
-      ["Contents", "Which of the color, display text and note are shown."],
+      ["Contents", "The display text and the note always show when a step has them; they could wait until the step is done."],
+      ["Position", "Above the step list; it could follow the current step inside the list."],
     ],
     keywords: "outcome led oled expect note check box",
   },
@@ -294,8 +295,9 @@ export const entries = [
     description:
       "All steps of the drill. Finished steps are crossed out with a green check, the current one is bright on a lighter row, and later ones are gray.",
     adjustments: [
-      ["Density", "How many steps fit in the panel."],
-      ["Finished steps", "How strongly they are faded or crossed out."],
+      ["Finished steps", "They stay, crossed out; they could collapse into a count."],
+      ["Length", "Every step is listed; it could show only the current and next few."],
+      ["Density", "Tight rows of small text; they could have more room."],
     ],
     keywords: "sequence checklist progress todo drill",
   },
@@ -305,8 +307,8 @@ export const entries = [
     description:
       "The panel after the last step: a cyan DONE counter, the name of the drill, and every step crossed out.",
     adjustments: [
-      ["Color", "How different the finished state looks from a running drill."],
-      ["Message", "What the player reads at the end."],
+      ["Ending", "It stays until the next cue; it could return to idle by itself."],
+      ["Celebration", "Only the counter changes color; the finish could be marked more strongly."],
     ],
     keywords: "done complete end success",
   },
@@ -316,8 +318,8 @@ export const entries = [
     description:
       "The line near the bottom that names the controller's current view and the number of the last event. Click it to unfold the device state and live events.",
     adjustments: [
-      ["Contents", "What can be read without unfolding it."],
-      ["Arrow", "How clearly it looks like something to click."],
+      ["Default", "Folded each time the app starts; it could remember its last state."],
+      ["Contents", "The view and the last event number; it could also show the chord being played."],
     ],
     keywords: "diagnostics collapsed disclosure fold expand mode",
   },
@@ -327,8 +329,8 @@ export const entries = [
     description:
       "Four small cells that show the view, who controls the lights, the connected ports, and the firmware. Visible when the device strip is unfolded.",
     adjustments: [
-      ["Text size", "How readable the values are."],
-      ["Cells", "Which readings are included and in what order."],
+      ["Layout", "Two by two; one row per reading would leave room for longer values."],
+      ["Cells", "Four readings; the project or tempo could join them."],
     ],
     keywords: "diagnostics telemetry mode proxy ports firmware grid",
   },
@@ -338,8 +340,8 @@ export const entries = [
     description:
       "Small filled labels beside the DEVICE STATE heading: green for the chord being played, cyan for a held Shift, and a yellow CAL during calibration.",
     adjustments: [
-      ["Size", "How easily the chord can be read while playing."],
-      ["Colors", "How the badges differ from each other."],
+      ["Visibility", "Only while the device strip is unfolded; the chord could also show when it is folded."],
+      ["Size", "Small, beside the heading; the chord could be large enough to read while playing."],
     ],
     keywords: "chord cmaj7 shift cal calibration tag pill",
   },
@@ -349,8 +351,8 @@ export const entries = [
     description:
       "The latest presses, notes and messages from the controller, newest first. The colored word on the left says where each one came from.",
     adjustments: [
-      ["Height", "How many events are visible without scrolling."],
-      ["Source colors", "How easily the kinds of events are told apart."],
+      ["Height", "A fixed box that scrolls; it could fill the free space of the panel."],
+      ["Filter", "Every source is mixed together; it could show one at a time."],
     ],
     keywords: "log midi stream history messages diagnostics",
   },
@@ -360,8 +362,8 @@ export const entries = [
     description:
       "The bottom line of the side panel. A dot and a word give the connection: green when the app controls the lights, yellow when it only observes, gray when offline. On the right is the app's processor and memory use.",
     adjustments: [
-      ["Usage reading", "Whether the processor and memory numbers are shown."],
-      ["Dot size", "How noticeable the connection state is."],
+      ["Usage reading", "Always shown; it could appear only when the app is unusually busy."],
+      ["Connection", "A dot and one word; it could name the connected controller."],
     ],
     keywords: "footer connection offline observing daw host cpu ram",
   },
@@ -372,8 +374,8 @@ export const entries = [
     description:
       "A guide that asks for two taps or more, starting with the bottom left pad, so that the HUD can show played notes on the right pads. Cyan pads mark where to tap.",
     adjustments: [
-      ["Wording", "How each tap is described and counted."],
-      ["Pad color", "How the pad to tap differs from an ordinary cue."],
+      ["Progress", "The tap count is part of the instruction; it could use the step counter above."],
+      ["Taps", "One pad is shown at a time; all pads to tap could be numbered at once."],
     ],
     keywords: "calibrate setup tap corner layout notes",
   },
@@ -383,8 +385,8 @@ export const entries = [
     description:
       "Appears by itself when the APC64 is set to Standalone, where it ignores the app. It shows which buttons switch it to Ableton Live mode, and goes away after the switch.",
     adjustments: [
-      ["Wording", "How long the explanation is. It is the longest instruction in the app."],
-      ["Status color", "How strongly STANDALONE is marked as a problem."],
+      ["Steps", "One long instruction with three controls; it could be split into two steps."],
+      ["Interruption", "It takes over the HUD by itself; it could be a notice that opens the guide."],
     ],
     keywords: "standalone ableton live warning error global menu switch",
   },
@@ -395,8 +397,8 @@ export const entries = [
     description:
       "A pulsing ring with a dot in its center, drawn over any app to mark an exact spot, such as a button to click. Clicking any part of the marker hides it.",
     adjustments: [
-      ["Size", "How much around the spot is covered."],
-      ["Pulse", "How far and how fast the ring grows and shrinks."],
+      ["Pulse", "It grows and shrinks without pause; it could stop after a few seconds."],
+      ["Size", "The same for every target; it could be smaller for small ones."],
     ],
     keywords: "circle marker point click screen overlay animation",
     clip: true,
@@ -408,8 +410,8 @@ export const entries = [
     description:
       "A rounded outline with a faint pulsing fill around an area of the screen. It replaces the ring when the target has a size.",
     adjustments: [
-      ["Outline", "How thick the border is and how closely it hugs the target."],
-      ["Fill strength", "How well the marked content stays readable."],
+      ["Gap", "The outline hugs the target; it could leave some space around it."],
+      ["Surroundings", "The rest of the screen is unchanged; it could be dimmed."],
     ],
     keywords: "rectangle frame marker area region screen overlay",
     note: "Over a made-up app",
@@ -420,8 +422,8 @@ export const entries = [
     description:
       "The arrow from the label to the target. It picks a direction that stays on the screen and avoids other markers, and gets thinner for small targets.",
     adjustments: [
-      ["Length", "How far the label sits from the target."],
-      ["Thickness", "How strong the shaft and head look."],
+      ["Line", "Straight; it could be curved."],
+      ["Length", "Long enough to keep the label clear of the target; it could be shorter."],
     ],
     keywords: "line shaft head marker screen overlay",
     note: "Over a made-up app",
@@ -431,8 +433,8 @@ export const entries = [
     name: "Pointer label",
     description: "The filled text box at the start of the arrow that says what to do or what is marked.",
     adjustments: [
-      ["Text size", "How far away it can be read."],
-      ["Maximum width", "How soon the text wraps to another line."],
+      ["Filling", "Solid in the marker's color; it could be dark with a colored edge."],
+      ["Width", "Long text wraps; the label could stay on one line and grow wider."],
     ],
     keywords: "caption callout tooltip bubble text screen overlay",
     note: "Over a made-up app",
@@ -443,8 +445,8 @@ export const entries = [
     description:
       "A number before each label when several markers are on the screen at once. Each marker can have its own color.",
     adjustments: [
-      ["Number style", "How the number is set apart from the text."],
-      ["Colors", "How easily the markers are told apart."],
+      ["Placement", "The number starts the label; it could sit in a circle at the target."],
+      ["When shown", "Only with several markers; a single one could be numbered too."],
     ],
     keywords: "multiple markers order count cyan magenta screen overlay",
     note: "Over a made-up app",
@@ -456,8 +458,8 @@ export const entries = [
     description:
       "A floating window with one page of the controller's user guide. It opens beside the HUD, keeps the shape of the page when resized, and turns pages with the arrow keys.",
     adjustments: [
-      ["Opening size", "How much of the screen's height it takes at first."],
-      ["Smallest width", "How far it can be shrunk."],
+      ["Pages", "One at a time; it could show two side by side."],
+      ["Opening size", "Most of the screen's height; it could open smaller and grow on request."],
     ],
     keywords: "user guide pdf page book help window",
     note: "Example page",
@@ -468,8 +470,8 @@ export const entries = [
     description:
       "The dark bar above the page: a yellow page number, the reason the page was opened or the guide's title, a reminder of the arrow keys, and a close button.",
     adjustments: [
-      ["Height", "How much room it takes from the page."],
-      ["Text size", "How much of a long caption fits."],
+      ["Page turning", "Arrow keys only, as the hint says; it could have buttons."],
+      ["Long captions", "Cut off at the end; they could wrap to a second line."],
     ],
     keywords: "title bar page number caption close arrows",
     note: "Example page",
@@ -479,23 +481,10 @@ export const entries = [
     name: "Page highlight",
     description: "A marked passage on the manual page that shows which words to read.",
     adjustments: [
-      ["Color", "How strongly the passage stands out from the page."],
-      ["Padding", "How much space is left around the words."],
+      ["Marking", "Filled like a highlighter pen, with a thin outline; it could be the outline alone."],
+      ["Surroundings", "The rest of the page is unchanged; it could be dimmed."],
     ],
     keywords: "marker yellow box search result passage text",
     note: "Example page",
   },
 ];
-
-export function matches(entry, query, group = "") {
-  if (!entry.code.startsWith(group)) return false;
-  const { code, name, description, adjustments, keywords = "" } = entry;
-  const text = normalize([code, groups[code[0]], name, description, ...adjustments.flat(), keywords].join(" "));
-  return normalize(query)
-    .split(/\s+/)
-    .every((word) => text.includes(word));
-}
-
-function normalize(text) {
-  return text.toLowerCase().replaceAll(/[#-]/g, " ").trim();
-}
