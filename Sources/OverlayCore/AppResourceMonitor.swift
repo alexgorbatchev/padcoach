@@ -21,6 +21,12 @@ public final class AppResourceMonitor: ObservableObject {
         }
     }
 
+    /// Fixed readings that are never sampled again, for repeatable renders.
+    init(cpuPercent: Double, memoryMB: Double) {
+        self.cpuPercent = cpuPercent
+        self.memoryMB = memoryMB
+    }
+
     deinit {
         timer?.invalidate()
     }

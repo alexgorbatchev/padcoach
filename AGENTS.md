@@ -4,11 +4,13 @@ Native macOS visual aid for voice-to-voice LLM tutoring on the Akai APC64 and th
 
 ## Build and checks
 
-- `just check`: runs `swift test` and `swift build`; required before committing code changes.
+- `just check`: runs `swift test`, `swift build` and the offline glossary check (needs Node 22+ and `ffprobe`); required before committing code changes.
 - `just test`: runs unit, protocol, proxy, and Unix-socket streaming tests (`Swift 5.9+`, macOS 13+).
 - `just run`: builds and launches `.build/debug/padcoach` (pass `--passive` when Ableton Live or Bitwig owns the APC64 `DAW` port).
 - **Releases:** run `just release <semver>` on a Mac with the Developer ID key and the `AppleNotarization` notarytool profile, from a clean `main` that matches `origin/main`. It runs `just check`, signs `PadCoach.app` with the hardened runtime, notarizes and staples it, verifies the archive with Gatekeeper, then tags and publishes `PadCoach_darwin_arm64.tar.gz` plus `checksums.txt`. CI cannot notarize, so never publish releases from GitHub Actions. Keep the asset names fixed: `install.sh` fetches them from the latest release. Rewrite the generated notes as a `## Summary` after publishing.
 - **UI snapshots:** macOS Screen Recording blocks live desktop capture in headless sessions. Render deterministic 2× Retina HUD snapshots via `env PADCOACH_SNAPSHOT_DIR="$PWD/.state/screenshots/<label>" swift test` and keep temporary artifacts under `.state/` (git-ignored).
+
+- **Interface glossary:** `glossary/` names every part of the interface with a permanent code; codes such as `C01` in requests refer to `glossary/site/entries.js`. A change to a listed part refreshes its media in the same commit with `just glossary CODE...` (Node 22+, `ffmpeg` with `libwebp` and `libvpx-vp9`). The scenes render on macOS; on Linux, or where the Mac's `ffmpeg` lacks `libwebp`, run it from Linux with `GLOSSARY_MAC=<ssh host of a Mac>`. Its scenes live in `Tests/PadCoachTests/GlossarySceneTests.swift`.
 
 ## Code layout
 
@@ -40,5 +42,5 @@ Verified on a real APC64 (firmware 1.2.1.6) unless marked otherwise. Record new 
 
 ## Repository hygiene
 
-- Never commit manual PDFs, personal logs, desktop or device screenshots, device serials, or machine-specific paths. The only committed images are the README renders in `docs/images/`, produced by `just readme-images` from simulated state; regenerate them there instead of adding captures.
+- Never commit manual PDFs, personal logs, desktop or device screenshots, device serials, or machine-specific paths. The only committed images are the README renders in `docs/images/` (`just readme-images`) and the glossary media in `glossary/site/media/` (`just glossary`), both produced from simulated state; regenerate them there instead of adding captures.
 - Keep test artifacts and temporary Unix sockets out of `~/Library/Application Support/PadCoach/`; models built with `startServices: false` use throwaway folders, so pass temporary `runtimeDirectory` and `backupsDirectory` overrides only when a test saves or reads files, and delete them afterwards.

@@ -8,6 +8,8 @@ struct FaceplateView: View {
     @ObservedObject var model: OverlayModel
     @ObservedObject var resources: AppResourceMonitor
     var showAlignmentOverlay: Bool = false
+    /// Draws animated device lights at this moment instead of the current time, so renders repeat.
+    var lightsTime: TimeInterval?
 
     private let accentYellow = Color(red: 1.0, green: 0.84, blue: 0.08)
     private let holdOrange = Color(red: 1.0, green: 0.54, blue: 0.12)
@@ -21,11 +23,15 @@ struct FaceplateView: View {
     init(
         model: OverlayModel,
         resources: AppResourceMonitor,
-        showAlignmentOverlay: Bool = false
+        showAlignmentOverlay: Bool = false,
+        showDiagnostics: Bool = false,
+        lightsTime: TimeInterval? = nil
     ) {
         self.model = model
         self.resources = resources
         self.showAlignmentOverlay = showAlignmentOverlay
+        self.lightsTime = lightsTime
+        _showDiagnostics = State(initialValue: showDiagnostics)
     }
 
     var body: some View {
@@ -137,7 +143,7 @@ struct FaceplateView: View {
                 }
 
                 // Lights mirrored from the device: host-drawn Session LEDs and Custom-view project colours
-                DeviceLightsLayer(lights: model.deviceLights, faceplate: faceplate, scale: scale)
+                DeviceLightsLayer(lights: model.deviceLights, faceplate: faceplate, scale: scale, time: lightsTime)
 
                 // Active hardware view (green fill; borders are reserved for controls to press)
                 if let modeID = model.hudDeviceInfo.modeControlID,
@@ -396,7 +402,7 @@ struct FaceplateView: View {
         )
     }
 
-    @State private var showDiagnostics = false
+    @State private var showDiagnostics: Bool
 
     private var sidebar: some View {
         let activeControl = model.activeFaceplate.control(for: model.target.id)
@@ -795,10 +801,14 @@ struct DeviceLightsLayer: View {
     let lights: [String: DeviceLight]
     var faceplate: FaceplateGeometry = APC64Faceplate()
     let scale: CGFloat
+    /// Draws every light at this moment instead of following the clock.
+    var time: TimeInterval?
 
     var body: some View {
         let animated = lights.values.contains { $0.animation != .steady }
-        if animated {
+        if let time {
+            lightsView(at: time)
+        } else if animated {
             TimelineView(.periodic(from: .now, by: 1.0 / 30)) { context in
                 lightsView(at: context.date.timeIntervalSinceReferenceDate)
             }

@@ -17,6 +17,8 @@ PadCoach supports the Akai APC64 and the Novation Launchpad Pro [MK3], one devic
 
 Regenerate these with `just readme-images` after HUD changes.
 
+The [interface glossary](glossary/site/entries.js) names every part of the HUD, screen pointer and manual viewer with a short code for change requests. Browse it with `devhost start`, or serve `glossary/site` with any static file server; `just glossary` renders its pictures again.
+
 ## Install
 
 Get the latest release (macOS 13 or later on Apple silicon):
@@ -169,4 +171,4 @@ The protocol follows Novation's Programmer's Reference. Not yet confirmed on har
 - [Launchpad Pro [MK3] Programmer's Reference](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/LPP3_prog_ref_guide_200415.pdf) — modes, layouts, control indices, LED messages; [User Guide](https://fael-downloads-prod.focusrite.com/customer/prod/s3fs-public/downloads/Launchpad%20Pro%20User%20Guide.pdf) p11 for the top view.
 - [apc64-control protocol specification](https://github.com/esazhin/apc64-control/blob/main/PROTOCOL-SPEC.md) — DAW-mode handshake, surface mappings, LED/OLED control, and 7-bit packed Project/Global SysEx layouts.
 
-No manual PDF, personal logs, desktop or device screenshots, serials, or machine-specific paths are stored in this repository; the HUD images above are rendered from simulated state.
+No manual PDF, personal logs, desktop or device screenshots, serials, or machine-specific paths are stored in this repository; the HUD images above and the glossary media are rendered from simulated state.

@@ -555,8 +555,12 @@ public struct ScreenPointerView: View {
     public let markers: [ScreenMarker]
     /// The displayed screen's frame in global display points.
     public let screenFrame: CGRect
+    /// Draws the target at this point of its pulse (0…1) instead of animating it, so renders repeat.
+    var fixedPulse: CGFloat?
 
     @State private var pulse = false
+
+    private var pulseAmount: CGFloat { fixedPulse ?? (pulse ? 1 : 0) }
 
     public var body: some View {
         let placed = ScreenPointerPlacement.place(markers, screenFrame: screenFrame)
@@ -601,7 +605,7 @@ public struct ScreenPointerView: View {
                 Circle().stroke(color, lineWidth: 5)
             }
             .frame(width: r * 2, height: r * 2)
-            .scaleEffect(pulse ? PointerLayout.ringPulse : 0.92)
+            .scaleEffect(0.92 + (PointerLayout.ringPulse - 0.92) * pulseAmount)
             .position(x: rect.midX, y: rect.midY)
             Circle()
                 .fill(color)
@@ -609,7 +613,7 @@ public struct ScreenPointerView: View {
                 .position(x: rect.midX, y: rect.midY)
         } else {
             RoundedRectangle(cornerRadius: 6)
-                .fill(color.opacity(pulse ? 0.22 : 0.08))
+                .fill(color.opacity(0.08 + 0.14 * pulseAmount))
                 .frame(width: rect.width, height: rect.height)
                 .position(x: rect.midX, y: rect.midY)
             // Outline hugs the target (2pt outset) so neighbouring cells stay distinguishable.

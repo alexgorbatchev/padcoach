@@ -12,11 +12,18 @@ build:
 	swift build
 test:
 	swift test
-check: test build
+check: test build glossary-check
 	@echo "PadCoach checks passed"
 # Re-render the README screenshots into docs/images (deterministic HUD renders, no desktop capture).
 readme-images:
 	PADCOACH_README_IMAGE_DIR="$PWD/docs/images" swift test --filter testRenderReadmeImagesWhenRequested
+
+# Photograph the HUD again for the interface glossary: all entries, or only the given codes. Needs macOS, or GLOSSARY_MAC=<ssh host of a Mac>.
+glossary *codes:
+	node glossary/refresh.mjs {{ codes }}
+# Check that glossary entries, captures and media agree, without rendering anything.
+glossary-check:
+	node glossary/refresh.mjs --offline
 
 # Build the release app bundle into .build/PadCoach.app with the hardened runtime; version sets CFBundleShortVersionString.
 bundle version="0.0.0":

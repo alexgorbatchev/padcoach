@@ -11,8 +11,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Install just
-        run: brew install just
+      - name: Install just and ffmpeg
+        run: brew install just ffmpeg
       - name: Cache SwiftPM build outputs
         uses: actions/cache@v6
         with:

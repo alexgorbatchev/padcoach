@@ -1,0 +1,5 @@
+name = "padcoach"
+
+[services.glossary]
+serve = "glossary/site"
+host = "padcoach-glossary"
